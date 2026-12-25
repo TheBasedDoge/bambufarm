@@ -48,6 +48,7 @@ import com.vaadin.flow.server.Command;
 import com.vaadin.flow.server.StreamResource;
 import io.quarkus.logging.Log;
 import io.quarkus.runtime.configuration.MemorySize;
+import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
@@ -314,6 +315,7 @@ public final class SdCardView extends PushDiv implements HasUrlParameter<String>
         createFuture(this::updateProgressBar, config.refreshInterval());
     }
 
+    @PermitAll // runs after the login has expired too, and has to clean up then
     @Override
     protected void onDetach(final DetachEvent detachEvent) {
         super.onDetach(detachEvent);

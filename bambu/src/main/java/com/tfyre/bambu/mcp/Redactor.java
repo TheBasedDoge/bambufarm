@@ -35,7 +35,7 @@ public class Redactor {
     /** Values shorter than this are not replaced literally - "1234" would mangle every number in a log line. */
     static final int MIN_SECRET_LENGTH = 6;
 
-    private static final Pattern SECRET_KEY = Pattern.compile("(?i)(code|token|secret|password|passwd|-pass\\b|webhook|api[-_.]?key|\\bkey)");
+    private static final Pattern SECRET_KEY = Pattern.compile("(?i)(code|token|secret|password|passwd|[-_]pass\\b|webhook|api[-_.]?key|\\bkey)");
 
     /** Keys that match {@link #SECRET_KEY} but name a file, folder or schedule, e.g. {@code bambu.etsy.token-file}. */
     private static final Pattern NOT_SECRET_KEY = Pattern.compile("(?i)(file|path|dir|cron|interval|enabled|format|topic|url-base)$");

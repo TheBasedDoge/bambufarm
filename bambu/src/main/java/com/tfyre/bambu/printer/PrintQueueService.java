@@ -187,6 +187,17 @@ public class PrintQueueService {
         return jobId != null && data.values().stream().flatMap(List::stream).anyMatch(e -> jobId.equals(e.jobId()));
     }
 
+    /** Takes the entry sent from the dispatch pool job {@code jobId} off this printer's queue. False when it isn't there. */
+    public synchronized boolean takeJob(final String printer, final String jobId) {
+        final List<QueueEntry> queue = data.get(printer);
+        if (queue == null || !queue.removeIf(e -> jobId.equals(e.jobId()))) {
+            return false;
+        }
+        dirty = true;
+        save();
+        return true;
+    }
+
     /**
      * Takes {@code entry} off the front of the printer's queue if it is still there, as the last step before its
      * print command goes out. False when it was removed or moved meanwhile.

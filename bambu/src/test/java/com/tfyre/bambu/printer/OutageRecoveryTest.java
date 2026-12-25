@@ -328,9 +328,10 @@ class OutageRecoveryTest {
             }
 
             @Override
-            public synchronized void removeExpectedJobs(final String market, final String orderId, final int jobs, final boolean abandoned) {
+            public synchronized boolean removeExpectedJobs(final String market, final String orderId, final int jobs, final boolean abandoned) {
                 assertTrue(abandoned);
                 released.add(orderId);
+                return false;
             }
         };
         s.aiService = new PrintAiService() {

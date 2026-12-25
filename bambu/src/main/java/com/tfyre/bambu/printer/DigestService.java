@@ -63,7 +63,7 @@ public class DigestService {
     @Inject
     ShipmentWatchService shipments;
     @Inject
-    com.tfyre.bambu.mcp.FarmTools farmTools;
+    com.tfyre.bambu.certificate.CertificateService certificate;
 
     private final Map<String, String> settings = new ConcurrentHashMap<>();
     /** The local date the time-of-day schedule last fired, so a minute-long window can't send twice. */
@@ -203,7 +203,6 @@ public class DigestService {
     static final Duration OCCASION_GAP = Duration.ofHours(1);
     static final Duration ERROR_WINDOW = Duration.ofHours(48);
     static final Duration LONG_HOLD = Duration.ofHours(24);
-    static final long CERT_WARN_DAYS = 21;
 
     /**
      * Things worth a look that no single alert says. Each is a fixed rule over the app's own records - no model:
@@ -220,9 +219,7 @@ public class DigestService {
         out.addAll(repeatedErrors(notificationService.getLog(), now.minus(ERROR_WINDOW)));
         faultHold.all().forEach(e -> longHold(e.getKey(), e.getValue(), now.toInstant()).ifPresent(out::add));
         try {
-            farmTools.tlsDaysLeft().filter(d -> d < CERT_WARN_DAYS).ifPresent(d -> out.add(d < 0
-                    ? "the TLS certificate has EXPIRED"
-                    : "the TLS certificate expires in %d day%s".formatted(d, d == 1 ? "" : "s")));
+            certificate.warning().ifPresent(out::add);
         } catch (RuntimeException ex) {
             Log.debugf("DigestService: certificate check failed: %s", ex.getMessage());
         }

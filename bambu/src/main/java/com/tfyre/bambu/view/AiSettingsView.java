@@ -32,6 +32,7 @@ import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.StreamResource;
+import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import java.io.ByteArrayInputStream;
@@ -101,6 +102,7 @@ public class AiSettingsView extends VerticalLayout implements NotificationHelper
         }));
     }
 
+    @PermitAll // runs after the login has expired too, and has to clean up then
     @Override
     protected void onDetach(final com.vaadin.flow.component.DetachEvent detachEvent) {
         super.onDetach(detachEvent);

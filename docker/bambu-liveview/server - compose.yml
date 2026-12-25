@@ -31,6 +31,10 @@ services:
             - ./reverse-proxy.conf:/etc/nginx/conf.d/default.conf
             - ./cert.pem:/etc/nginx/certs/cert.pem:ro
             - ./key.pem:/etc/nginx/certs/key.pem:ro
+            # A certificate added on the app's Certificate page lands here
+            - ./data/https:/farm-https:ro
+            - ./nginx-certificate.sh:/nginx-certificate.sh:ro
+        command: /bin/sh /nginx-certificate.sh
         ports:
             - '8081:443'
         depends_on:

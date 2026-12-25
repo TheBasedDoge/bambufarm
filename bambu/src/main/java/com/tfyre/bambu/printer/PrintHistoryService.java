@@ -893,12 +893,7 @@ public class PrintHistoryService {
             }
         }
         if (orderComplete) {
-            Log.infof("PrintHistoryService: %s fully printed", job.orderRef().label());
-            final boolean early = orderTracking.isShippedEarly(job.orderRef().market(), job.orderRef().orderId());
-            events.record(job.orderRef(), OrderEventService.READY, null, "Every part printed - ready to ship");
-            notificationService.notifyEvent("order_printed", job.orderRef().market(), (early
-                    ? "%s is now fully printed. It was marked shipped before that, so check that it really goes out."
-                    : "%s is fully printed - ready to ship").formatted(job.orderRef().label()));
+            ReadyToShip.announce(job.orderRef(), orderTracking, events, notificationService);
         }
 
         // Decrement the (non-Bambu) spool assigned to the tray this print used, if any.

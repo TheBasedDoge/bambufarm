@@ -57,6 +57,12 @@ public class NotificationSettingsView extends VerticalLayout implements Notifica
                     + "per occurrence), no printer with the required filament, none opted in, AI checks off, Ollama "
                     + "unreachable, the Auto-Start master switch off, a dirty bed, or a job parked after repeated failures. "
                     + "Sent when it starts, then at most every 3 hours while it lasts"),
+            new EventDef(com.tfyre.bambu.printer.DispatchQueueService.FARM_BUSY, "Order Dispatch Held: Just Busy",
+                    "Part of Order Dispatch Held: the alert that jobs are waiting because no printer is free right now. Turn "
+                    + "it off to hear only about the ones that need you, such as a bed to clear or filament to load"),
+            new EventDef("ship_by", "Orders to Ship Soon",
+                    "Open orders whose ship-by day is near, with how far each one is. Once per order. This only allows it "
+                    + "through; when it goes out is set in the Ship-by reminder section below"),
             new EventDef("login_locked", "Login Locked",
                     "5 wrong passwords for one username within 15 minutes locked that username for a while (it "
                     + "doubles if the guessing continues). Remembered devices keep working."),
@@ -117,6 +123,10 @@ public class NotificationSettingsView extends VerticalLayout implements Notifica
                     + "auto-dry on finish"),
             new EventDef("backup_failed", "Backup Failed",
                     "The nightly backup of the app's data files could not be written"),
+            new EventDef("certificate", "HTTPS Certificate Ending",
+                    "The certificate browsers check when they open the farm is about to end, or has ended. The first alert "
+                    + "comes as many days before as set under Certificate warning in App settings, then again at 7, 3 and 1 days. Holds off "
+                    + "during the quiet hours set on the Automation page"),
             new EventDef("tasmota_off", "Plug Auto-Off",
                     "A printer's smart plug was switched off after sitting idle with an empty queue"),
             new EventDef("failure_detected", "AI Failure Detected",
@@ -147,6 +157,8 @@ public class NotificationSettingsView extends VerticalLayout implements Notifica
     NotificationService notificationService;
     @Inject
     DigestService digestService;
+    @Inject
+    com.tfyre.bambu.printer.ShipByService shipByService;
 
     @Override
     protected void onAttach(final AttachEvent attachEvent) {
@@ -160,6 +172,7 @@ public class NotificationSettingsView extends VerticalLayout implements Notifica
         add(buildConfigSection());
         add(buildEventsSection());
         add(buildDigestSection());
+        add(buildShipBySection());
         add(buildTestSection());
     }
 
@@ -232,12 +245,13 @@ public class NotificationSettingsView extends VerticalLayout implements Notifica
     static final java.util.Map<String, List<String>> GROUPS = new java.util.LinkedHashMap<>();
 
     static {
-        GROUPS.put("Orders", List.of("new_order", "auto_queue", "auto_queue_skipped", "poll_failed", "dispatch_blocked", "order_printed",
+        GROUPS.put("Orders", List.of("new_order", "auto_queue", "auto_queue_skipped", "poll_failed", "dispatch_blocked",
+                com.tfyre.bambu.printer.DispatchQueueService.FARM_BUSY, "ship_by", "order_printed",
                 "order_needs_requeue", "shipped_early", "order_from_stock", "order_cancelled", "shipment_late"));
         GROUPS.put("Problems", List.of("fail", "failure_detected", "first_layer_issue", "print_empty", "error", "hms", "fault_hold",
                 "bed_check_stuck", "camera_down", "dry_failed", "spool_low", "maintenance"));
         GROUPS.put("Printing", List.of("finish", "stopped", "auto_start", "auto_start_blocked", "bed_waiting", "print_paused", "auto_requeue", "ams_retry"));
-        GROUPS.put("System", List.of("digest", "mcp_action", "login_locked", "backup_failed", "simulate_mode", "tasmota_off"));
+        GROUPS.put("System", List.of("digest", "mcp_action", "login_locked", "backup_failed", "certificate", "simulate_mode", "tasmota_off"));
     }
 
     private Div eventGroup(final String name, final List<EventDef> events) {
@@ -265,6 +279,26 @@ public class NotificationSettingsView extends VerticalLayout implements Notifica
     // -------------------------------------------------------------------------
     // Daily digest schedule
     // -------------------------------------------------------------------------
+
+    private Div buildShipBySection() {
+        final Div section = new Div();
+        section.addClassName("ai-settings-section");
+        section.add(new H4("Ship-by reminder"));
+        section.add(new Span("One alert for each open order before the day Etsy or eBay wants it shipped, with whether it is printed "
+                + "yet. It goes out from 8 AM, outside the bed reminder quiet hours."));
+        final com.vaadin.flow.component.select.Select<Integer> when = new com.vaadin.flow.component.select.Select<>();
+        when.setLabel("Remind me");
+        final int off = -1;
+        when.setItems(java.util.stream.IntStream.rangeClosed(off, com.tfyre.bambu.printer.ShipByService.MAX_DAYS_BEFORE).boxed().toList());
+        when.setItemLabelGenerator(d -> d == off ? "Off" : d == 0 ? "On the day" : d == 1 ? "The day before" : d + " days before");
+        when.setValue(shipByService.getDaysBefore().orElse(off));
+        when.addValueChangeListener(e -> {
+            shipByService.setDaysBefore(Optional.of(e.getValue()).filter(d -> d != off));
+            showNotification("Ship-by reminder: " + when.getItemLabelGenerator().apply(e.getValue()));
+        });
+        section.add(new Div(when));
+        return section;
+    }
 
     private Div buildDigestSection() {
         final Div section = new Div();

@@ -38,6 +38,7 @@ class AutoStartWithoutAiTest {
     @Test
     void waitingOrdersSayWhatToDo() {
         assertTrue(DispatchQueueService.sendByHand(1).startsWith("1 order job is waiting for you: pick a printer under \"Send to\""));
+        assertTrue(DispatchQueueService.clearABed(1).startsWith("1 order job is waiting for a clear bed: press Bed cleared"));
         assertTrue(DispatchQueueService.sendByHand(2).startsWith("2 order jobs are waiting"));
     }
 }

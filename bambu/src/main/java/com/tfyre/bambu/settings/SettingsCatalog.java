@@ -73,7 +73,7 @@ public final class SettingsCatalog {
     public static final String PREHEAT = "bambu.preheat";
 
     private static final Pattern SECRET = Pattern.compile(
-            "(?i)(access-code|token|secret|password|passwd|-pass|webhook-url|api[-_.]?key)$");
+            "(?i)(access[-_]code|token|secret|password|passwd|[-_]pass|webhook[-_]url|api[-_.]?key)$");
 
     private static final Map<String, List<String>> CHOICES = Map.of(
             "bambu.notifications.webhook-format", List.of("json", "discord", "ntfy"),

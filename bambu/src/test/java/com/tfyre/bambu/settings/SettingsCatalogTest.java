@@ -52,6 +52,9 @@ class SettingsCatalogTest {
         assertTrue(SettingsCatalog.isSecret("bambu.notifications.mqtt.url", "tcp://me:pw@10.0.0.1:1883"));
         assertFalse(SettingsCatalog.isSecret("bambu.notifications.mqtt.url", "tcp://10.0.0.1:1883"));
         assertFalse(SettingsCatalog.isSecret("bambu.etsy.token-file", "x.json"));
+        assertTrue(SettingsCatalog.isSecret("BAMBU_PRINTERS_P1_ACCESS_CODE", null));
+        assertTrue(SettingsCatalog.isSecret("BAMBU_NOTIFICATIONS_WEBHOOK_URL", null));
+        assertTrue(SettingsCatalog.isSecret("BAMBU_MEDIAMTX_API_PASS", null));
     }
 
     @Test

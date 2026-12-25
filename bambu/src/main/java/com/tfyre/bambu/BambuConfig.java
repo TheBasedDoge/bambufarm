@@ -139,6 +139,10 @@ public interface BambuConfig {
 
         NotifyMqtt mqtt();
 
+        /** Days before the HTTPS certificate ends that the first alert goes out and the digest names it. 0 = never. */
+        @WithDefault("21")
+        int certificateDays();
+
         public interface NotifyMqtt {
 
             /**

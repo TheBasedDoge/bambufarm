@@ -361,12 +361,16 @@ public class NotificationService {
                         "%s/%s-orders".formatted(root, "eBay".equalsIgnoreCase(printer) ? "ebay" : "etsy")));
             case "dispatch_blocked", "auto_requeue", "ams_retry", "simulate_mode", "poll_failed", "shipped_early" ->
                 links.add(new Link("Automation", root + "/automation"));
+            case "ship_by" ->
+                links.add(new Link("Orders", root + "/orders"));
             case "shipment_late" ->
                 links.add(new Link("Shipping", root + "/ship"));
             case "spool_low" ->
                 links.add(new Link("Spools", root + "/spools"));
             case "maintenance" ->
                 links.add(new Link("Maintenance", root + "/maintenance"));
+            case "certificate" ->
+                links.add(new Link("Certificate", root + "/certificate"));
             case "tasmota_off" ->
                 links.add(new Link("Plugs", root + "/tasmota-settings"));
             default -> {

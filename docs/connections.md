@@ -40,7 +40,7 @@ trigger:
 | Prints | `finish` `fail` `stopped` `print_paused` `print_empty` `auto_start` `auto_start_blocked` `auto_requeue` |
 | Printers | `error` `hms` `fault_hold` `bed_waiting` `bed_check_stuck` `ams_retry` `dry_failed` `camera_down` `maintenance` `tasmota_off` |
 | AI | `failure_detected` `first_layer_issue` |
-| Orders | `new_order` `auto_queue` `auto_queue_skipped` `dispatch_blocked` `order_printed` `order_needs_requeue` `order_from_stock` `order_cancelled` `shipped_early` `shipment_late` `poll_failed` |
+| Orders | `new_order` `auto_queue` `auto_queue_skipped` `dispatch_blocked` `order_printed` `order_needs_requeue` `order_from_stock` `order_cancelled` `shipped_early` `ship_by` `shipment_late` `poll_failed` |
 | System | `digest` `spool_low` `backup_failed` `login_locked` `mcp_action` `simulate_mode` |
 
 For order events, the printer part of the topic is the marketplace.

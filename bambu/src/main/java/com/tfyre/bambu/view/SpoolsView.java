@@ -4,6 +4,7 @@ import com.tfyre.bambu.SystemRoles;
 import com.tfyre.bambu.YesNoCancelDialog;
 import com.tfyre.bambu.printer.BambuConst;
 import com.tfyre.bambu.printer.BambuPrinters;
+import com.tfyre.bambu.printer.FilamentCheckService;
 import com.tfyre.bambu.printer.SpoolService;
 import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.button.Button;
@@ -42,6 +43,8 @@ public class SpoolsView extends VerticalLayout implements NotificationHelper {
     @Inject
     SpoolService spoolService;
     @Inject
+    FilamentCheckService filamentCheck;
+    @Inject
     BambuPrinters printers;
 
     private final Grid<SpoolService.Spool> grid = new Grid<>();
@@ -61,6 +64,7 @@ public class SpoolsView extends VerticalLayout implements NotificationHelper {
                 + "tray the printer was feeding, and you get a Spool Low notification when it runs down."));
         add(buildSpoolSection());
         add(buildAssignmentSection());
+        add(buildCheckSection());
         reload();
     }
 
@@ -216,6 +220,35 @@ public class SpoolsView extends VerticalLayout implements NotificationHelper {
         return sec;
     }
 
+    private Div buildCheckSection() {
+        final Div sec = section("Before a waiting job starts");
+        final com.vaadin.flow.component.checkbox.Checkbox on = new com.vaadin.flow.component.checkbox.Checkbox(
+                "Skip a spool that has too little filament left", filamentCheck.isEnabled());
+        final com.vaadin.flow.component.textfield.IntegerField spare = new com.vaadin.flow.component.textfield.IntegerField("Grams to spare");
+        spare.setMin(0);
+        spare.setMax(500);
+        spare.setStepButtonsVisible(true);
+        spare.setStep(5);
+        spare.setValue(filamentCheck.getSpareGrams());
+        spare.setHelperText("What has to be left on the spool after the print");
+        spare.setEnabled(filamentCheck.isEnabled());
+        on.addValueChangeListener(e -> {
+            spare.setEnabled(e.getValue());
+            filamentCheck.set(e.getValue(), filamentCheck.getSpareGrams());
+            showNotification("Filament check " + (e.getValue() ? "on" : "off"));
+        });
+        spare.addValueChangeListener(e -> {
+            if (e.getValue() != null && !spare.isInvalid()) {
+                filamentCheck.set(on.getValue(), e.getValue());
+                showNotification("Filament check: %d g to spare".formatted(filamentCheck.getSpareGrams()));
+            }
+        });
+        sec.add(new Span("An order job then goes to another tray or printer that has enough, or waits with an alert. It works for "
+                + "the spools you track above and for Bambu spools the AMS can read. A spool with an unknown amount is used as before."));
+        sec.add(new Div(on), spare);
+        return sec;
+    }
+
     private void renderAssignments() {
         assignmentHolder.removeAll();
         printers.getPrintersDetail().forEach(pd -> {
@@ -246,6 +279,8 @@ public class SpoolsView extends VerticalLayout implements NotificationHelper {
         cb.setItemLabelGenerator(s -> "%s — %s, %.0fg left".formatted(s.name(), s.material(), s.remainingGrams()));
         cb.setClearButtonVisible(true);
         cb.setPlaceholder("(not tracked)");
+        printers.getPrinterDetail(printerName).map(pd -> pd.printer().getAmsTrayGrams().get(tray))
+                .ifPresent(g -> cb.setHelperText("The AMS reads about %.0f g left on this Bambu spool".formatted(g)));
         cb.setWidthFull();
         spoolService.getAssignedSpoolId(printerName, tray).flatMap(spoolService::getSpool).ifPresent(cb::setValue);
         cb.addValueChangeListener(ev -> {

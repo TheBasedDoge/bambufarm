@@ -84,17 +84,25 @@ public class OrderTrackingService {
             notified = false;
         }
 
-        /** @see OrderTrackingService#removeExpectedJobs(String, String, int, boolean) */
-        void removeExpected(final int jobs, final boolean wasAbandoned) {
+        /**
+         * @return true exactly once, when what is left was already printed.
+         * @see OrderTrackingService#removeExpectedJobs(String, String, int, boolean)
+         */
+        boolean removeExpected(final int jobs, final boolean wasAbandoned) {
             expected = Math.max(printed, expected - jobs);
             if (wasAbandoned) {
                 abandoned += jobs;
             }
+            return justCompleted();
         }
 
         /** @return true exactly once, on the finish that completes the order. @see OrderTrackingService#recordJobPrinted */
         boolean recordPrinted() {
             printed++;
+            return justCompleted();
+        }
+
+        private boolean justCompleted() {
             // abandoned == 0: a part that failed and was never reprinted must not be papered over by the others
             // finishing. Telling you an order is ready to ship when it's short a part is the one wrong answer here.
             if (expected > 0 && printed >= expected && abandoned == 0 && !notified) {
@@ -252,10 +260,13 @@ public class OrderTrackingService {
      * Un-registers {@code jobs} expected print jobs for an order - used when a job is cancelled before it ever
      * printed (e.g. removed from the dispatch pool). Without this the order would sit at "N-1/N printed" forever
      * and never fire its ready-to-ship notification. Clamped so {@code expected} never drops below what has
-     * already printed; if that leaves the order complete, the next {@link #recordJobPrinted} can still fire.
+     * already printed.
+     *
+     * @return true when everything still expected was already printed, so removing the job completed the order. No
+     *         print is left to announce that, so the caller must ({@link ReadyToShip}).
      */
-    public synchronized void removeExpectedJobs(final String market, final String orderId, final int jobs) {
-        removeExpectedJobs(market, orderId, jobs, false);
+    public synchronized boolean removeExpectedJobs(final String market, final String orderId, final int jobs) {
+        return removeExpectedJobs(market, orderId, jobs, false);
     }
 
     /**
@@ -265,19 +276,21 @@ public class OrderTrackingService {
      *                  ship" on the strength of a part that was never made, so it's recorded and blocks completion
      *                  until the order is queued again. A deliberate cancellation ("don't print this") passes
      *                  false: the order genuinely needs one part fewer.
+     * @return see {@link #removeExpectedJobs(String, String, int)}; never true for an abandoned part
      */
-    public synchronized void removeExpectedJobs(final String market, final String orderId, final int jobs,
+    public synchronized boolean removeExpectedJobs(final String market, final String orderId, final int jobs,
             final boolean abandoned) {
         if (jobs <= 0) {
-            return;
+            return false;
         }
         final OrderProgress p = state(market).progress.get(orderId);
         if (p == null) {
-            return;
+            return false;
         }
-        p.removeExpected(jobs, abandoned);
+        final boolean justCompleted = p.removeExpected(jobs, abandoned);
         dirty = true;
         save();
+        return justCompleted;
     }
 
     /**

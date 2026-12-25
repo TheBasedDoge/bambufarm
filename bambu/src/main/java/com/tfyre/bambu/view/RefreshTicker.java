@@ -11,6 +11,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -38,11 +39,22 @@ public final class RefreshTicker {
     private RefreshTicker() {
     }
 
+    /**
+     * Ends the refresh of a page that is gone. Its own onDetach can't be relied on: when the login has expired, the
+     * role check on the view refuses that call too, and the page went on reading the farm every second until a restart.
+     */
+    private static void stop(final ScheduledFuture<?> refresh) {
+        if (refresh != null) { // null only on the very first tick; the next one ends it
+            refresh.cancel(false);
+        }
+    }
+
     public static ScheduledFuture<?> start(final ScheduledExecutorService ses, final UI ui, final String page,
             final Duration interval, final Runnable tick) {
         final AtomicBoolean waiting = new AtomicBoolean();
         final long period = Math.max(1000, interval.toMillis());
-        return ses.scheduleWithFixedDelay(() -> {
+        final AtomicReference<ScheduledFuture<?>> self = new AtomicReference<>();
+        final ScheduledFuture<?> future = ses.scheduleWithFixedDelay(() -> {
             if (!waiting.compareAndSet(false, true)) {
                 return;
             }
@@ -59,11 +71,14 @@ public final class RefreshTicker {
                 });
             } catch (UIDetachedException ex) {
                 waiting.set(false);
+                stop(self.get());
             } catch (RuntimeException ex) {
                 waiting.set(false);
                 Log.warnf("RefreshTicker: %s: could not schedule a refresh: %s", page, ex.getMessage());
             }
         }, 0, period, TimeUnit.MILLISECONDS);
+        self.set(future);
+        return future;
     }
 
     /**
@@ -76,7 +91,8 @@ public final class RefreshTicker {
             final Duration interval, final Supplier<T> gather, final Consumer<T> draw) {
         final AtomicBoolean waiting = new AtomicBoolean();
         final long period = Math.max(1000, interval.toMillis());
-        return ses.scheduleWithFixedDelay(() -> {
+        final AtomicReference<ScheduledFuture<?>> self = new AtomicReference<>();
+        final ScheduledFuture<?> future = ses.scheduleWithFixedDelay(() -> {
             if (!waiting.compareAndSet(false, true)) {
                 return;
             }
@@ -94,12 +110,15 @@ public final class RefreshTicker {
                 });
             } catch (UIDetachedException ex) {
                 waiting.set(false);
+                stop(self.get());
             } catch (RuntimeException ex) {
                 // One bad read must not end the schedule: an exception out of here would stop the page for good
                 waiting.set(false);
                 Log.warnf(ex, "RefreshTicker: %s: could not refresh: %s", page, ex.getMessage());
             }
         }, 0, period, TimeUnit.MILLISECONDS);
+        self.set(future);
+        return future;
     }
 
     /** How long each part of a {@code gather} took, so the log can say which one was slow. Used by one thread. */

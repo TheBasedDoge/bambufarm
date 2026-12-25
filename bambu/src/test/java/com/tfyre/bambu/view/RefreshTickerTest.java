@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.UIDetachedException;
 import com.vaadin.flow.server.Command;
 import java.time.Duration;
 import java.util.List;
@@ -13,6 +14,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -85,6 +87,26 @@ class RefreshTickerTest {
         });
         assertTrue(second.await(5, TimeUnit.SECONDS));
         assertEquals(2, drawn.get(0));
+    }
+
+    /** The page's own clean-up never runs when the login has expired, so the refresh has to end by itself. */
+    @Test
+    void stopsWhenThePageIsGone() {
+        final UI gone = new UI() {
+            @Override
+            public Future<Void> access(final Command command) {
+                throw new UIDetachedException();
+            }
+        };
+        final AtomicInteger reads = new AtomicInteger();
+        final ScheduledFuture<?> drawing = RefreshTicker.start(ses, gone, "test", Duration.ofSeconds(1), reads::incrementAndGet, n -> { });
+        final ScheduledFuture<?> plain = RefreshTicker.start(ses, gone, "test", Duration.ofSeconds(1), () -> { });
+        for (int i = 0; i < 50 && !(drawing.isDone() && plain.isDone()); i++) {
+            sleep(100);
+        }
+        assertTrue(drawing.isCancelled());
+        assertTrue(plain.isCancelled());
+        assertTrue(reads.get() <= 2, "it went on reading: " + reads.get());
     }
 
     @Test

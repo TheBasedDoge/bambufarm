@@ -304,7 +304,7 @@ func (s Settings) applyTo(text string) string {
 			lines = append(lines, key+"="+value)
 		}
 	}
-	set("bambu.users.admin.password", s.Password)
+	set("bambu.users.admin.password", propValue(s.Password))
 	set("bambu.users.admin.role", "admin")
 	set("bambufarm.allow-lan", strconv.FormatBool(s.AllowLAN))
 	for _, p := range s.Printers {
@@ -319,11 +319,13 @@ func (s Settings) applyTo(text string) string {
 	return strings.Join(lines, nl) + nl
 }
 
-// propValue escapes anything outside ASCII the way Java properties files expect.
+// propValue escapes a backslash and anything outside ASCII the way Java properties files expect.
 func propValue(s string) string {
 	var b strings.Builder
 	for _, r := range s {
-		if r < 0x7f {
+		if r == '\\' {
+			b.WriteString(`\\`)
+		} else if r < 0x7f {
 			b.WriteRune(r)
 		} else if r <= 0xffff {
 			fmt.Fprintf(&b, `\u%04x`, r)

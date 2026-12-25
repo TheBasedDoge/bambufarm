@@ -182,7 +182,7 @@ public class LibraryTools {
 
     private ToolResponse libraryBody(final String path, final String query) {
         if (!HistoryTools.blank(path)) {
-            if (path.contains("..")) {
+            if (!inLibrary(path.trim())) {
                 return ToolResponse.error("path must be library-relative, without '..'");
             }
             return audit.json(describe(path.trim()));
@@ -222,6 +222,11 @@ public class LibraryTools {
         out.put("found", rows.size());
         out.put("parts", rows);
         return audit.json(out);
+    }
+
+    /** An absolute path would replace the library folder instead of being looked up in it. */
+    static boolean inLibrary(final String path) {
+        return !path.contains("..") && !path.startsWith("/") && !path.contains("\\") && !path.contains(":");
     }
 
     Map<String, Object> describe(final String path) {

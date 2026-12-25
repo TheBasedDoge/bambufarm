@@ -24,7 +24,7 @@ public enum PageTabs {
     SETTINGS(tabs("App settings", AppSettingsView.class, "Printers", PrinterSettingsView.class,
             "Alerts", NotificationSettingsView.class, "Alert log", NotificationsView.class,
             "Etsy", EtsyOrdersView.class, "eBay", EbayOrdersView.class,
-            "Printer connections", PrinterConnectionsView.class, "Smart plugs", TasmotaSettingsView.class,
+            "Certificate", CertificateView.class, "Printer connections", PrinterConnectionsView.class, "Smart plugs", TasmotaSettingsView.class,
             "Printer messages", LogsView.class));
 
     private final Map<String, Class<? extends Component>> pages;

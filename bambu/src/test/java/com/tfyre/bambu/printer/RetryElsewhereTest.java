@@ -87,6 +87,11 @@ class RetryElsewhereTest {
             public Optional<Candidate> resolveSlot(final BambuPrinters.PrinterDetail d, final MappingPart part) {
                 return farm.get(d.name()).filament ? Optional.of(new Candidate(d, true, 1)) : Optional.empty();
             }
+
+            @Override
+            public Optional<Candidate> resolveForStart(final BambuPrinters.PrinterDetail d, final MappingPart part) {
+                return resolveSlot(d, part);
+            }
         };
         final FaultHoldService holds = new FaultHoldService() {
             @Override
@@ -125,7 +130,8 @@ class RetryElsewhereTest {
         pool.notificationService = notifications;
         pool.tracking = new OrderTrackingService() {
             @Override
-            public synchronized void removeExpectedJobs(final String market, final String orderId, final int jobs) {
+            public synchronized boolean removeExpectedJobs(final String market, final String orderId, final int jobs) {
+                return false;
             }
         };
         pool.cancellations = instance(new OrderCancellationService() {

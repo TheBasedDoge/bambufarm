@@ -2,6 +2,7 @@ package com.tfyre.bambu.view;
 
 import com.tfyre.bambu.MainLayout;
 import com.tfyre.bambu.SystemRoles;
+import com.tfyre.bambu.security.StoredPassword;
 import com.tfyre.bambu.printer.BambuConst;
 import com.tfyre.bambu.printer.BambuPrinters;
 import com.tfyre.bambu.security.RememberMeService;
@@ -50,7 +51,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
-import org.wildfly.security.password.util.ModularCrypt;
 
 /**
  * Settings → App settings: everything in the {@code .env} file except the printers, which have their own tab. The
@@ -324,7 +324,7 @@ public class AppSettingsView extends VerticalLayout implements NotificationHelpe
         users.removeAll();
         for (final String id : SettingsCatalog.ids(snapshot.file(), SettingsCatalog.USERS)) {
             final String prefix = SettingsCatalog.USERS + id + ".";
-            final boolean plain = snapshot.file().get(prefix + "password").filter(p -> ModularCrypt.identifyAlgorithm(p.toCharArray()) == null).isPresent();
+            final boolean plain = snapshot.file().get(prefix + "password").filter(p -> !StoredPassword.isHash(p)).isPresent();
             users.add(row(bare(id), snapshot.file().get(prefix + "role").orElse("no role")
                     + (plain ? ". The password is stored as plain text; set it again here to store it scrambled." : ""),
                     small("Edit", () -> editUser(id)),

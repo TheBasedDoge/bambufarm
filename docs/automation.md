@@ -6,7 +6,7 @@ With auto-start on for a printer, its next job starts by itself once the bed is 
 
 How the app knows the bed is clear depends on whether you use AI checks:
 
-- **Without AI checks,** you take the part off and press **Bed cleared**. The next job then starts. You get one alert per print that a bed is waiting. This is how a new install works.
+- **Without AI checks,** you take the part off and press **Bed cleared**. The next job then starts. You get one alert per print that a bed is waiting. This is how a new install works. Order jobs in the shared pool wait until you pick a printer for them, unless you switch on **Bed Cleared Starts Orders**. Then the button starts one of those too.
 - **With AI checks,** the camera decides. If the model doesn't answer, or there is no picture, nothing starts.
 
 > [!WARNING]
@@ -57,6 +57,8 @@ Both are off until you switch them on.
 ## Filament
 
 Every print the app starts names the AMS slot to use. If no slot holds the material the file was sliced for, the print is refused. During a print, the slot in use is compared with the file, and a mismatch sends an alert. The H2D isn't covered by that last check.
+
+**Skip a spool that has too little filament left**, on the **Spools** page, stops a waiting order job from starting on a spool that would run out. The job goes to a tray or printer with enough, or waits with an alert. It's off until you switch it on, and it works for spools you track there and Bambu spools the AMS can read.
 
 ## AMS drying
 

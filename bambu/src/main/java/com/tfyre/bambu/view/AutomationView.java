@@ -39,6 +39,7 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.server.StreamResource;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
+import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
@@ -189,6 +190,7 @@ public class AutomationView extends VerticalLayout implements NotificationHelper
         }));
     }
 
+    @PermitAll // runs after the login has expired too, and has to clean up then
     @Override
     protected void onDetach(final DetachEvent detachEvent) {
         super.onDetach(detachEvent);
@@ -505,6 +507,20 @@ public class AutomationView extends VerticalLayout implements NotificationHelper
                 + "alert, repeated every 2 h. Not during these hours - it goes out when they end. Click to change.");
         quietBtn.addClickListener(e -> openQuietWindow());
         controls.add(aqBtn, aiBtn, asBtn, rqBtn, retryBtn, arBtn, simBtn, dispatchBtn, quietBtn);
+        if (!aiService.isConfigured()) {
+            final boolean startsOrders = autoQueueService.isBedClearedStartsOrders();
+            key.append(startsOrders).append('|');
+            final Button bcBtn = bigToggle("Bed Cleared Starts Orders", startsOrders, startsOrders
+                    ? "Bed cleared on a printer also starts a waiting order job it has the filament for. Click to turn OFF."
+                    : "Waiting order jobs stay put until you pick a printer for each. Click to have Bed cleared start one by itself.");
+            bcBtn.addClickListener(e -> {
+                autoQueueService.setBedClearedStartsOrders(!autoQueueService.isBedClearedStartsOrders());
+                showNotification("Bed cleared " + (autoQueueService.isBedClearedStartsOrders() ? "starts waiting order jobs"
+                        : "leaves order jobs waiting"));
+                forceRefresh();
+            });
+            controls.add(bcBtn);
+        }
         strip.add(controls);
 
         // Headline numbers: the four things worth knowing before reading anything else on the page.

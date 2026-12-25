@@ -85,6 +85,12 @@ class RedactorTest {
     }
 
     @Test
+    void envVariableSpellingCountsToo() {
+        assertEquals(List.of("relayPassword1", "11223344"), Redactor.envSecrets(List.of(
+                "BAMBU_MEDIAMTX_API_PASS=relayPassword1", "BAMBU_PRINTERS_P1_ACCESS_CODE=11223344")));
+    }
+
+    @Test
     void envKeysThatLookSecretAreCollected() {
         final List<String> found = Redactor.envSecrets(List.of(
                 "# comment with token=notme",

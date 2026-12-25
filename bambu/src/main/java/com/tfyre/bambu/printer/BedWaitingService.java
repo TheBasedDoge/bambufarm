@@ -148,6 +148,10 @@ public class BedWaitingService {
         return quiet(t, getQuietFrom().orElse(null), getQuietUntil().orElse(null));
     }
 
+    public boolean quietNow() {
+        return quiet(LocalTime.now());
+    }
+
     /** Whether to remind now: waited long enough, and either never reminded for this finish or not for REPEAT. */
     static boolean due(final Instant epoch, final Instant now, final Optional<Instant> lastEpoch, final Optional<Instant> lastAt) {
         if (Duration.between(epoch, now).compareTo(AFTER) < 0) {
@@ -166,8 +170,8 @@ public class BedWaitingService {
         }
         final Instant now = Instant.now();
         final boolean quietNow = quiet(LocalTime.now());
-        // Without Ollama a cleared bed doesn't bring in pool jobs, so they are no reason to ask for one.
-        final List<DispatchQueueService.PendingJob> pool = !ai.get().isConfigured() ? List.of() : dispatch.get().getPool().stream()
+        // Without Ollama a cleared bed only brings in pool jobs when that is switched on. Otherwise they are no reason to ask for one.
+        final List<DispatchQueueService.PendingJob> pool = !ai.get().isConfigured() && !autoQueue.get().isBedClearedStartsOrders() ? List.of() : dispatch.get().getPool().stream()
                 .filter(j -> dispatch.get().getParkedReason(j.id()).isEmpty())
                 // A shelf stock print is never a reason to ask for a bed to be cleared.
                 .filter(j -> !ShelfPlanService.isShelf(j.orderRef()))

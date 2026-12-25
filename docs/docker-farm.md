@@ -7,7 +7,9 @@ Three containers run the farm: `bambuweb` (the app), `nginx` (HTTPS, on port 808
 | `data\` | Everything the app remembers: `.env` (settings), orders, queue, history, library, sign-ins |
 | `bambu-web.jar`, `BUILD.txt` | The app, and which build it is |
 | `compose.yml`, `reverse-proxy.conf` | The containers and the web server |
-| `cert.pem`, `key.pem` | The HTTPS certificate |
+| `cert.pem`, `key.pem` | The HTTPS certificate the farm started with |
+| `data\https\` | A certificate added in the app, with its key |
+| `nginx-certificate.sh` | Starts the web server and loads an added certificate |
 | `mediamtx.yml`, `mediamtx.env`, `printers.env`, `printers.list` | The camera relay. The last two hold access codes |
 | `update-backups\` | Copies made before each update |
 
@@ -59,7 +61,17 @@ To update a computer that only has a kit, unzip the newer kit, double-click **Se
 
 ## HTTPS
 
-A new farm has a self-signed certificate, so each browser warns once. To use your own, replace `cert.pem` and `key.pem` in the farm folder (PEM format, with the full chain in `cert.pem`) and run `docker compose restart nginx`. Nothing in this setup renews a certificate. The daily digest warns 21 days before it expires, if the app can read it (`bambu.mcp.tls-check`).
+A new farm has a self-signed certificate, so each browser warns once. **Settings > Certificate** shows which one is in use, how long it lasts and whether browsers accept it.
+
+**To replace it,** drop the new certificate and its private key there. Before anything changes, the app checks that the key fits, that the certificate is valid now, that it covers the address you use, and that its chain is complete. The web server then tests and loads it while the farm keeps running. If it isn't in use after 25 seconds, the old one goes back. **Go back to it** returns to the one before.
+
+A farm set up before December 25, 2026 needs one step first: double-click **Set up certificate page** in the project folder or kit. It restarts only the web server.
+
+The added certificate and its key are in `data\https\`, which the web server can only read. They aren't in the app's own backups. The app never shows or logs the key.
+
+By hand: replace `cert.pem` and `key.pem` in the farm folder (PEM format, with the full chain in `cert.pem`) and run `docker compose restart nginx`. The newer of the two wins: your files, or the one added in the app.
+
+Nothing here renews a certificate. Alerts start 21 days before it ends (**Certificate warning** in App settings), and the daily digest names it too.
 
 Browsers need HTTPS to show notifications and to install the farm as an app. The farm's web server also marks its sign-in cookies as HTTPS-only, so signing in from another device doesn't work over plain HTTP.
 
@@ -68,7 +80,7 @@ Browsers need HTTPS to show notifications and to install the farm as an app. The
 The app writes one zip a day with its data files and keeps the last 14, by default in `data\backups`. Set **Backup folder** to another drive to survive a lost disk.
 
 - **In the nightly zip:** queues, mappings, stock, orders, history and shop sign-ins.
-- **Not in it:** `.env`, the print library and the thumbnail projects. Back up the whole `data\` folder for those.
+- **Not in it:** `.env`, the HTTPS certificate, the print library and the thumbnail projects. Back up the whole `data\` folder for those.
 - **Download backup** under **Settings > Printer connections** includes the print library, but not `.env`.
 
 ## Keep it running

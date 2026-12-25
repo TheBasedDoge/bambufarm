@@ -38,7 +38,7 @@ public class EtsyApiClient {
     public record Receipt(
             long receiptId, String buyerName, boolean isShipped, boolean isPaid, String status,
             Instant createTimestamp, List<Transaction> transactions, String buyerNote, double shippingCharged,
-            double itemTotal) {
+            double itemTotal, Optional<Instant> shipBy) {
 
         /**
          * The sale is off: cancelled, or refunded in full. A partial refund is not - the order still ships.
@@ -194,7 +194,20 @@ public class EtsyApiClient {
                 HtmlText.plain(r.path("message_from_buyer").asText("").strip()),
                 money(r.path("total_shipping_cost")),
                 // What the buyer paid for the items after shop discounts, before shipping and tax.
-                money(r.path("subtotal")));
+                money(r.path("subtotal")),
+                shipBy(r));
+    }
+
+    /** The day the first item has to go out, or empty when Etsy doesn't say. */
+    static Optional<Instant> shipBy(final JsonNode receipt) {
+        Optional<Instant> first = Optional.empty();
+        for (final JsonNode t : receipt.path("transactions")) {
+            final long at = t.path("expected_ship_date").asLong(0);
+            if (at > 0 && (first.isEmpty() || at < first.get().getEpochSecond())) {
+                first = Optional.of(Instant.ofEpochSecond(at));
+            }
+        }
+        return first;
     }
 
     /** Etsy money is {@code {amount, divisor}}: 1999 / 100 = 19.99. Anything else reads as 0. */

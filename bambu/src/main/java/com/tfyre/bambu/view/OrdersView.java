@@ -16,6 +16,7 @@ import com.tfyre.bambu.printer.GcodeMappingQueuer;
 import com.tfyre.bambu.printer.MappingPart;
 import com.tfyre.bambu.printer.OrderBoardService;
 import com.tfyre.bambu.printer.OrderBoardService.Stage;
+import com.tfyre.bambu.printer.ShipByService;
 import com.tfyre.bambu.printer.OrderRef;
 import com.tfyre.bambu.view.batchprint.Plate;
 import com.tfyre.bambu.view.batchprint.ProjectFile;
@@ -515,7 +516,7 @@ public class OrdersView extends VerticalLayout implements NotificationHelper {
                 config.etsy().orderUrl().replace("{id}", id),
                 r.transactions().stream().map(t -> title(t.quantity(), t.title())).toList(),
                 mapped.stream().flatMap(List::stream).distinct().toList(), mapped.stream().noneMatch(List::isEmpty), prints,
-                OrderBoardService.label(r));
+                OrderBoardService.label(r), ShipByService.day(r, ZoneId.systemDefault()));
         final Component card = card(o, () -> r.transactions().stream().map(t -> etsyLine(t, id, entry)).toList(),
                 () -> etsyPolling.dismiss(r.receiptId()), () -> etsyPolling.retryAutoQueue(id));
         return new Row("etsy", id, r.createTimestamp(), entry, card, searchText("#" + id, r.buyerName(), r.buyerNote(),
@@ -536,7 +537,7 @@ public class OrdersView extends VerticalLayout implements NotificationHelper {
                 config.ebay().orderUrl().replace("{id}", o.orderId()),
                 o.lineItems().stream().map(li -> title(li.quantity(), li.title())).toList(),
                 mapped.stream().flatMap(List::stream).distinct().toList(), mapped.stream().noneMatch(List::isEmpty), prints,
-                OrderBoardService.label(o));
+                OrderBoardService.label(o), ShipByService.day(o, ZoneId.systemDefault()));
         final Component card = card(s, () -> o.lineItems().stream().map(li -> ebayLine(li, o.orderId(), entry)).toList(),
                 () -> ebayPolling.dismiss(o.orderId()), () -> ebayPolling.retryAutoQueue(o.orderId()));
         return new Row("ebay", o.orderId(), o.creationDate(), entry, card, searchText(o.orderId(), o.buyerUsername(), o.buyerNote(),
@@ -557,7 +558,7 @@ public class OrdersView extends VerticalLayout implements NotificationHelper {
      */
     private record Shown(String key, String market, String marketColor, String id, String number, String buyer, Instant created,
             String note, OrderBoardService.Entry entry, boolean personalized, String url, List<String> items,
-            List<MappingPart> parts, boolean mapped, int prints, String label) {
+            List<MappingPart> parts, boolean mapped, int prints, String label, Optional<java.time.LocalDate> shipBy) {
 
         boolean hasNote() {
             return personalized || note != null && !note.isBlank();
@@ -597,6 +598,14 @@ public class OrdersView extends VerticalLayout implements NotificationHelper {
         final Div sub = new Div(market, new Span("%s · %s · %s".formatted(o.number(), o.buyer(),
                 DATE_FMT.format(o.created().atZone(ZoneId.systemDefault())))));
         sub.addClassName("order-sub");
+        o.shipBy().ifPresent(day -> {
+            final java.time.LocalDate today = java.time.LocalDate.now();
+            final Span by = new Span("Ship by " + ShipByService.describe(day, today));
+            if (!day.isAfter(today)) {
+                by.getStyle().setColor("var(--lumo-error-text-color)").set("font-weight", "600");
+            }
+            sub.add(by);
+        });
         if (o.hasNote()) {
             final Span note = new Span(o.personalized() ? "✎ personalized" : "✎ buyer note");
             note.addClassName("order-note-flag");

@@ -53,6 +53,14 @@ public class BambuConst {
         return unit == AMS_TRAY_VIRTUAL || unit == AMS_TRAY_UNLOAD ? unit : unit * 4 + slot;
     }
 
+    static Optional<Double> parseDouble(final String text) {
+        try {
+            return Optional.of(Double.parseDouble(text));
+        } catch (NumberFormatException ex) {
+            return Optional.empty();
+        }
+    }
+
     /** "A2", "HT1", "the external spool" for a telemetry key. */
     public static String trayLabel(final int telemetryKey) {
         final int tray = trayNumber(telemetryKey);

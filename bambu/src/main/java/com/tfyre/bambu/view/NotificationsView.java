@@ -25,6 +25,7 @@ import com.vaadin.flow.data.value.ValueChangeMode;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.StreamResource;
+import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import java.io.ByteArrayInputStream;
@@ -72,15 +73,22 @@ public class NotificationsView extends VerticalLayout {
         reloadEvents();
         refresh();
         final UI ui = attachEvent.getUI();
-        unsubscribe = notificationService.addLogListener(() -> {
+        final Runnable[] stop = new Runnable[1];
+        stop[0] = notificationService.addLogListener(() -> {
             try {
                 ui.access(this::refresh);
             } catch (UIDetachedException ex) {
-                // tab closed between the event and now - onDetach unsubscribes
+                // The tab is gone. onDetach unsubscribes, except when the login had expired: the role check on this
+                // page refuses that call too.
+                if (stop[0] != null) {
+                    stop[0].run();
+                }
             }
         });
+        unsubscribe = stop[0];
     }
 
+    @PermitAll // runs after the login has expired too, and has to clean up then
     @Override
     protected void onDetach(final DetachEvent detachEvent) {
         super.onDetach(detachEvent);

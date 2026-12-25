@@ -143,6 +143,14 @@ public interface BambuPrinter {
      */
     Map<Integer, String> getAmsTrayColors();
 
+    /**
+     * Grams left per tray, keyed like {@link #getAmsTrayTypes()}, for Bambu spools whose tag the AMS has read: its
+     * estimate in whole percent of the spool's weight. Any other spool is absent.
+     */
+    default Map<Integer, Double> getAmsTrayGrams() {
+        return Map.of();
+    }
+
     /** Most recently reported chamber-light mode (ON/OFF), or empty if not seen yet. */
     Optional<BambuConst.LightMode> getLightMode();
 

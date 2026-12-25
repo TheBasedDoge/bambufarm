@@ -3,6 +3,8 @@ package com.tfyre.bambu.mcp;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tfyre.bambu.BambuConfig;
+import com.tfyre.bambu.certificate.CertificateFacts;
+import com.tfyre.bambu.certificate.CertificateService;
 import com.tfyre.bambu.printer.AutoStartService;
 import com.tfyre.bambu.printer.BambuConst;
 import com.tfyre.bambu.printer.BambuPrinter;
@@ -23,7 +25,6 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
-import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -31,7 +32,6 @@ import java.net.http.HttpResponse;
 import java.nio.file.FileStore;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -47,12 +47,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.stream.Stream;
-import javax.net.ssl.SNIHostName;
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.SSLParameters;
-import javax.net.ssl.SSLSocket;
-import javax.net.ssl.TrustManager;
-import javax.net.ssl.X509TrustManager;
 import org.eclipse.microprofile.config.ConfigProvider;
 
 /**
@@ -70,6 +64,8 @@ public class FarmTools {
 
     @Inject
     BambuConfig config;
+    @Inject
+    CertificateService certificate;
     @Inject
     BambuPrinters printers;
     @Inject
@@ -388,45 +384,19 @@ public class FarmTools {
         return m;
     }
 
-    /**
-     * The certificate nginx serves, read from the compose network with the public host name as SNI. The trust
-     * manager accepts anything because this only reads the certificate - no request is sent over the connection.
-     */
-    /** Days until the served certificate expires, when the probe could read it - for the digest. */
-    public java.util.Optional<Long> tlsDaysLeft() {
-        return java.util.Optional.ofNullable(tls().get("daysLeft")).map(v -> ((Number) v).longValue());
-    }
-
+    /** The certificate the web server shows, read over the compose network. */
     private Map<String, Object> tls() {
         final Map<String, Object> m = new LinkedHashMap<>();
-        final String target = config.mcp().tlsCheck();
-        final int colon = target.lastIndexOf(':');
-        final String host = colon > 0 ? target.substring(0, colon) : target;
-        final int port = colon > 0 ? Integer.parseInt(target.substring(colon + 1)) : 443;
-        final String sni = config.notifications().baseUrl().filter(u -> !u.isBlank())
-                .map(u -> URI.create(u).getHost()).filter(h -> h != null && !h.isBlank()).orElse(host);
-        m.put("checked", target + " as " + sni);
-        try {
-            final SSLContext ctx = SSLContext.getInstance("TLS");
-            ctx.init(null, new TrustManager[] { new ReadOnlyTrust() }, null);
-            try (SSLSocket s = (SSLSocket) ctx.getSocketFactory().createSocket()) {
-                s.connect(new InetSocketAddress(host, port), (int) PROBE_TIMEOUT.toMillis());
-                s.setSoTimeout((int) PROBE_TIMEOUT.toMillis());
-                final SSLParameters params = s.getSSLParameters();
-                params.setServerNames(List.of(new SNIHostName(sni)));
-                s.setSSLParameters(params);
-                s.startHandshake();
-                final X509Certificate cert = (X509Certificate) s.getSession().getPeerCertificates()[0];
-                final Instant notAfter = cert.getNotAfter().toInstant();
-                m.put("subject", cert.getSubjectX500Principal().getName());
-                m.put("notAfter", LocalDateTime.ofInstant(notAfter, ZoneId.systemDefault()).format(LOCAL));
-                final long days = Duration.between(Instant.now(), notAfter).toDays();
-                m.put("daysLeft", days);
-                m.put("verdict", days < 0 ? "EXPIRED" : days < 14 ? "renew soon" : "ok");
-            }
-        } catch (Exception ex) {
-            m.put("error", ex.getClass().getSimpleName() + ": " + ex.getMessage());
-        }
+        m.put("checked", certificate.watched());
+        final CertificateService.Status status = certificate.status();
+        status.certificate().ifPresentOrElse(c -> {
+            final long days = CertificateFacts.daysLeft(c, Instant.now());
+            m.put("subject", c.getSubjectX500Principal().getName());
+            m.put("notAfter", LocalDateTime.ofInstant(c.getNotAfter().toInstant(), ZoneId.systemDefault()).format(LOCAL));
+            m.put("daysLeft", days);
+            m.put("verdict", days < 0 ? "EXPIRED" : certificate.warning().isPresent() ? "renew soon" : "ok");
+        }, () -> m.put(status.problem() == null ? "note" : "error",
+                status.problem() == null ? "no web server with a certificate here" : status.problem()));
         return m;
     }
 
@@ -527,22 +497,5 @@ public class FarmTools {
 
     private static String stripSlash(final String url) {
         return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
-    }
-
-    /** Accepts any server certificate - used only to read the certificate's dates, never to send data. */
-    private static final class ReadOnlyTrust implements X509TrustManager {
-
-        @Override
-        public void checkClientTrusted(final X509Certificate[] chain, final String authType) {
-        }
-
-        @Override
-        public void checkServerTrusted(final X509Certificate[] chain, final String authType) {
-        }
-
-        @Override
-        public X509Certificate[] getAcceptedIssuers() {
-            return new X509Certificate[0];
-        }
     }
 }

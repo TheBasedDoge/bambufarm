@@ -4,6 +4,7 @@ import com.tfyre.bambu.BambuConfig;
 import com.tfyre.bambu.SystemRoles;
 import com.tfyre.bambu.security.LoginThrottle;
 import com.tfyre.bambu.security.RememberMeService;
+import com.tfyre.bambu.security.StoredPassword;
 import io.quarkus.elytron.security.common.BcryptUtil;
 import io.quarkus.logging.Log;
 import io.quarkus.security.AuthenticationFailedException;
@@ -59,7 +60,7 @@ public class TFyreIdentityProvider implements IdentityProvider<UsernamePasswordA
                 .filter(e -> seen.add(e.getKey().toLowerCase()))
                 .collect(Collectors.toMap(e -> e.getKey().toLowerCase(), e -> {
                     String password = e.getValue().password();
-                    if (ModularCrypt.identifyAlgorithm(password.toCharArray()) == null) {
+                    if (!StoredPassword.isHash(password)) {
                         password = BcryptUtil.bcryptHash(password);
                     }
                     return new User(password, e.getValue().role());

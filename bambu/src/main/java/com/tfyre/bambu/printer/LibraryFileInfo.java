@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -327,14 +328,14 @@ public class LibraryFileInfo {
         }
     }
 
-    private record Facts(java.util.List<Integer> plates, int filaments) {
+    private record Facts(java.util.List<Integer> plates, int filaments, Map<Integer, Double> grams) {
     }
 
     /** path|size|modified → facts. The dispatcher asks about every waiting job on every pass; the zip is opened once. */
     private final Map<String, Facts> factCache = new ConcurrentHashMap<>();
 
     private Facts facts(final String libraryPath) {
-        final Facts none = new Facts(java.util.List.of(), 0);
+        final Facts none = new Facts(java.util.List.of(), 0, Map.of());
         if (libraryPath == null || libraryPath.isBlank()) {
             return none;
         }
@@ -351,7 +352,8 @@ public class LibraryFileInfo {
                 while (m.find()) {
                     plates.add(Integer.parseInt(m.group(1)));
                 }
-                return new Facts(java.util.List.copyOf(plates), (int) FILAMENT_TAG.matcher(xml).results().count());
+                return new Facts(java.util.List.copyOf(plates), (int) FILAMENT_TAG.matcher(xml).results().count(),
+                        gramsIn(xml));
             });
         } catch (IOException | RuntimeException ex) {
             return none;
@@ -361,6 +363,31 @@ public class LibraryFileInfo {
     /** The plate numbers a sliced file actually contains. An H2D slice exported from plate 4 of a project holds only "4". */
     public java.util.List<Integer> plateIds(final String libraryPath) {
         return facts(libraryPath).plates();
+    }
+
+    private static final Pattern FILAMENT_GRAMS = Pattern.compile("\\sused_g=\"([0-9.]+)\"");
+
+    /** What a plate takes from its first filament, in grams, or 0 when the file doesn't say. */
+    public double plateGrams(final String libraryPath, final int plate) {
+        return facts(libraryPath).grams().getOrDefault(plate, 0d);
+    }
+
+    /** Plate number to the grams of its first filament. Older slices only have the weight of the whole plate. */
+    static Map<Integer, Double> gramsIn(final String sliceInfo) {
+        final Map<Integer, Double> out = new java.util.HashMap<>();
+        final Matcher block = PLATE_BLOCK.matcher(sliceInfo);
+        while (block.find()) {
+            final Matcher index = PLATE_INDEX.matcher(block.group());
+            if (!index.find()) {
+                continue;
+            }
+            final Matcher used = FILAMENT_GRAMS.matcher(block.group());
+            final Matcher weight = WEIGHT.matcher(block.group());
+            final Optional<String> grams = used.find() ? Optional.of(used.group(1)) : weight.find() ? Optional.of(weight.group(1))
+                    : Optional.empty();
+            grams.flatMap(BambuConst::parseDouble).ifPresent(g -> out.put(Integer.parseInt(index.group(1)), g));
+        }
+        return Map.copyOf(out);
     }
 
     /** One filament a plate feeds from: its number in the slicer (1-based; the print command's tray list is in this order). */

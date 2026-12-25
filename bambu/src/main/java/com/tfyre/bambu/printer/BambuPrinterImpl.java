@@ -83,6 +83,8 @@ public class BambuPrinterImpl implements BambuPrinter, Processor {
     private volatile java.util.Map<Integer, String> amsTrayTypes = java.util.Map.of();
     /** Tray colours as the printer reports them - 8-digit RRGGBBAA hex. Kept in step with {@link #amsTrayTypes}. */
     private volatile java.util.Map<Integer, String> amsTrayColors = java.util.Map.of();
+    /** Grams left on spools with a Bambu tag. Kept in step with {@link #amsTrayTypes}. */
+    private volatile java.util.Map<Integer, Double> amsTrayGrams = java.util.Map.of();
     private volatile Optional<BambuConst.LightMode> lightMode = Optional.empty();
     /** See {@link BambuConst#MQTT_SIGNATURE_REQUIRED}. False until the printer says otherwise. */
     private volatile boolean mqttSignatureRequired;
@@ -277,6 +279,7 @@ public class BambuPrinterImpl implements BambuPrinter, Processor {
         // slot 4 is black because the type map and the colour map came from different messages is worse than
         // one that doesn't filter by colour at all.
         final java.util.Map<Integer, String> colors = new java.util.HashMap<>();
+        final java.util.Map<Integer, Double> grams = new java.util.HashMap<>();
         // PHYSICAL PRESENCE, not the slot's configured material.
         //
         // tray_type is what the AMS was TOLD a slot holds, and it survives the spool being pulled - the slot
@@ -335,6 +338,12 @@ public class BambuPrinterImpl implements BambuPrinter, Processor {
                 if (color != null) {
                     colors.put(slot, color);
                 }
+                // A push that says nothing about the amount leaves the last one standing; one that names a spool
+                // without a tag clears it.
+                final Double left = tray.hasRemain() || tray.hasTrayUuid() ? gramsLeft(tray) : amsTrayGrams.get(slot);
+                if (left != null) {
+                    grams.put(slot, left);
+                }
             });
         });
         if (print.hasVtTray() && print.getVtTray().hasTrayType() && !print.getVtTray().getTrayType().isBlank()) {
@@ -351,6 +360,15 @@ public class BambuPrinterImpl implements BambuPrinter, Processor {
         }
         amsTrayTypes = java.util.Map.copyOf(types);
         amsTrayColors = java.util.Map.copyOf(colors);
+        amsTrayGrams = java.util.Map.copyOf(grams);
+    }
+
+    /** What is left on a spool whose Bambu tag was read, or null: other spools have an all-zero id and no figure. */
+    static Double gramsLeft(final com.tfyre.bambu.model.Tray tray) {
+        final boolean tagged = tray.getTrayUuid().chars().anyMatch(c -> c != '0');
+        final double full = BambuConst.parseDouble(tray.getTrayWeight()).orElse(0d);
+        return !tagged || !tray.hasRemain() || tray.getRemain() < 0 || tray.getRemain() > 100 || full <= 0
+                ? null : full * tray.getRemain() / 100;
     }
 
     /**
@@ -531,6 +549,11 @@ public class BambuPrinterImpl implements BambuPrinter, Processor {
     @Override
     public java.util.Map<Integer, String> getAmsTrayColors() {
         return amsTrayColors;
+    }
+
+    @Override
+    public java.util.Map<Integer, Double> getAmsTrayGrams() {
+        return amsTrayGrams;
     }
 
     @Override

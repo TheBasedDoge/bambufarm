@@ -20,7 +20,8 @@ services:
             - '8189:8189/tcp'
             - '8189:8189/udp'
             #- '8888:8888'
-            - '8889:8889'
+            # Never publish 8889 (or 8888, 8554): whoever reaches it can watch the cameras without logging in.
+            # nginx passes them on for people who are logged in to the farm.
 
     bambuweb:
         image: azul/zulu-openjdk:21-latest

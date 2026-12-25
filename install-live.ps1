@@ -23,6 +23,11 @@
     after adding such a printer, or when its camera stops working after a firmware update. It rewrites printers.list
     and printers.env, and keeps the old ones as .bak files.
 
+.PARAMETER Certificate
+    For an installed farm: let the app's Certificate page replace the HTTPS certificate. Once is enough. It adds
+    nginx-certificate.sh and compose.override.yml to the farm folder and starts the web server again; the app and the
+    camera relay keep running. If the page doesn't come back with the same certificate, it undoes that.
+
 .PARAMETER MakeKit
     Build the app and pack a zip with everything a new computer needs, in dist\. It contains no settings, no data
     and no secrets. On the new computer: unzip it and double-click "Install BambuFarm server".
@@ -35,6 +40,7 @@ param(
     [string]$Target,
     [string]$From,
     [switch]$Cameras,
+    [switch]$Certificate,
     [switch]$MakeKit,
     [switch]$SkipBuild
 )
@@ -163,7 +169,7 @@ function New-Farm {
     }
 
     Step 'Creating the folder'
-    New-Item -ItemType Directory -Force -Path (Join-Path $Target 'data') | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $Target 'data\https') | Out-Null
     Copy-Item -LiteralPath $jarNew -Destination (Join-Path $Target 'bambu-web.jar')
     if (Test-Path -LiteralPath $buildInfo) { Copy-Item -LiteralPath $buildInfo -Destination $Target }
     Copy-Item -LiteralPath (Join-Path $templates 'server - Dockerfile') -Destination (Join-Path $Target 'Dockerfile')
@@ -177,6 +183,7 @@ function New-Farm {
     Write-Text (Join-Path $Target 'compose.yml') $text.Replace('FARM_TIMEZONE', $zone)
     $text = [IO.File]::ReadAllText((Join-Path $templates 'reverse-proxy.conf'))
     Write-Text (Join-Path $Target 'reverse-proxy.conf') $text.Replace('YOUR_HOSTNAME', '_')
+    Write-Text (Join-Path $Target 'nginx-certificate.sh') ([IO.File]::ReadAllText((Join-Path $templates 'nginx-certificate.sh')))
     $text = [IO.File]::ReadAllText((Join-Path $templates 'example - mediamtx.env'))
     Write-Text (Join-Path $Target 'mediamtx.env') $text.Replace('FIXME_this_is_my_docker_host_ip', $(if ($ip) { $ip } else { '127.0.0.1' }))
     Write-Text (Join-Path $Target 'printers.env') "# Written by install-live.ps1 -Cameras. Empty until an X1 or H2 printer is added.`n"
@@ -275,11 +282,11 @@ function Get-RelayPrinters([string]$EnvFile) {
     }
 }
 
-# SHA-256 of the certificate a printer shows on its camera port. The printers sign their own, so the relay needs it.
-function Get-CameraFingerprint([string]$Ip) {
+# SHA-256 of the certificate a server shows, or $null. For a printer's camera: they sign their own, so the relay needs it.
+function Get-Fingerprint([string]$Ip, [int]$Port) {
     $tcp = New-Object Net.Sockets.TcpClient
     try {
-        if (-not $tcp.ConnectAsync($Ip, 322).Wait(5000)) { return $null }
+        if (-not $tcp.ConnectAsync($Ip, $Port).Wait(5000)) { return $null }
         $ssl = New-Object Net.Security.SslStream($tcp.GetStream(), $false, ([Net.Security.RemoteCertificateValidationCallback] { $true }))
         try {
             $ssl.AuthenticateAsClient($Ip, $null, [Security.Authentication.SslProtocols]::Tls12, $false)
@@ -302,7 +309,7 @@ function Connect-Cameras {
     $done = 0
     foreach ($p in $printers) {
         if ($p.Id -notmatch '^[A-Za-z0-9-]+$') { Warn "$($p.Id): the relay can't use an id with this character in it"; continue }
-        $fp = Get-CameraFingerprint $p.Ip
+        $fp = Get-Fingerprint $p.Ip 322
         if (-not $fp) { Warn "$($p.Id): no answer from its camera at $($p.Ip). Is it on, with LAN Mode Liveview switched on?"; continue }
         $relay += "MTX_PATHS_$($p.Id.ToUpper())_SOURCE=rtsps://bblp:$($p.Code)@$($p.Ip):322/streaming/live/1`nMTX_PATHS_$($p.Id.ToUpper())_SOURCEFINGERPRINT=$fp`n`n"
         $list += "$($p.Id) $($p.Ip) $($p.Code)`n"
@@ -321,6 +328,70 @@ function Connect-Cameras {
     Ok 'the camera relay has them now'
 }
 
+function Start-WebServer {
+    # Without the services it depends on, so the app and the camera relay aren't touched
+    & { $ErrorActionPreference = 'Continue'; docker compose --progress quiet up -d --no-deps nginx 2>&1 } | ForEach-Object { "$_" } | Set-Variable out
+    if ($LASTEXITCODE -ne 0) { Warn "Docker could not start the web server: $($out | Select-Object -Last 1)"; return $false }
+    return $true
+}
+
+# The port of this computer that leads to the farm's page.
+function Get-WebPort {
+    $line = @(Invoke-Native { docker compose port nginx 443 })[0]
+    if ($line -match ':(\d+)$') { return [int]$Matches[1] }
+    throw 'The web server is not running, or it is not the one that has the HTTPS certificate. Nothing was changed.'
+}
+
+# Waits for the page to show this certificate.
+function Wait-Certificate([string]$Fingerprint) {
+    $deadline = (Get-Date).AddSeconds(40)
+    while ((Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds 2
+        try { if ((Get-Fingerprint '127.0.0.1' (Get-WebPort)) -eq $Fingerprint) { return $true } } catch { }
+    }
+    return $false
+}
+
+function Connect-Certificate {
+    Step 'Letting the app replace the HTTPS certificate'
+    $script = Join-Path $Target 'nginx-certificate.sh'
+    $override = Join-Path $Target 'compose.override.yml'
+    $services = Invoke-Native { docker compose config }
+    if ($LASTEXITCODE -ne 0) { throw "Docker can't read compose.yml in $Target. Nothing was changed." }
+    if (($services -join "`n") -match 'nginx-certificate\.sh') { Ok 'This was set up already.'; return }
+    foreach ($f in 'compose.override.yml', 'compose.override.yaml', 'docker-compose.override.yml', 'docker-compose.override.yaml') {
+        if (Test-Path -LiteralPath (Join-Path $Target $f)) { throw "There is already a $f in $Target. Add the lines from docker\bambu-liveview\server - compose.yml to it by hand. Nothing was changed." }
+    }
+    $before = Get-Fingerprint '127.0.0.1' (Get-WebPort)
+    if (-not $before) { throw 'The farm page does not answer over HTTPS. Nothing was changed.' }
+
+    $folder = Join-Path $Target 'data\https'
+    $hadFolder = Test-Path -LiteralPath $folder
+    New-Item -ItemType Directory -Force -Path $folder | Out-Null
+    Write-Text $script ([IO.File]::ReadAllText((Join-Path $templates 'nginx-certificate.sh')))
+    Write-Text $override @"
+# Written by install-live.ps1 -Certificate: lets the app's Certificate page replace the HTTPS certificate.
+# To undo it, delete this file and run: docker compose up -d --no-deps nginx
+services:
+    nginx:
+        volumes:
+            - ./data/https:/farm-https:ro
+            - ./nginx-certificate.sh:/nginx-certificate.sh:ro
+        command: /bin/sh /nginx-certificate.sh
+"@
+    if ((Start-WebServer) -and (Wait-Certificate $before)) {
+        Ok 'Done. The farm page is back with the certificate it had.'
+        Info 'You can replace it in the app, under Settings > Certificate.'
+        return
+    }
+    Warn 'The farm page did not come back as it was. Undoing this.'
+    Invoke-Native { docker compose logs --no-color --no-log-prefix --tail 10 nginx } | ForEach-Object { Info $_ }
+    Remove-Item -LiteralPath $override, $script
+    if (-not $hadFolder) { Remove-Item -LiteralPath $folder }   # the app takes the folder as a sign that this is set up
+    if ((Start-WebServer) -and (Wait-Certificate $before)) { throw 'It did not work, and the farm page is back the way it was.' }
+    throw "It did not work, and the farm page does not answer. In $Target, run: docker compose up -d nginx"
+}
+
 function New-Kit {
     if (-not $SkipBuild) { & (Join-Path $PSScriptRoot 'build.ps1') -Force }
     if (-not (Test-Path -LiteralPath $jarNew)) { throw "No jar at $jarNew." }
@@ -333,7 +404,7 @@ function New-Kit {
         'Install BambuFarm server.cmd', 'Set up one-click update.cmd', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.md', 'bambu\target\bambu-web.jar',
         'docker\bambu-liveview\server - compose.yml', 'docker\bambu-liveview\server - Dockerfile',
         'docker\bambu-liveview\example - mediamtx.yml', 'docker\bambu-liveview\example - mediamtx.env',
-        'docker\bambu-liveview\reverse-proxy.conf')
+        'docker\bambu-liveview\reverse-proxy.conf', 'docker\bambu-liveview\nginx-certificate.sh', 'Set up certificate page.cmd')
     if ((Test-Path -LiteralPath $buildInfo) -and ((Get-Content -LiteralPath $buildInfo -Raw) -match (Get-FileHash -LiteralPath $jarNew).Hash)) { $files += 'dist\BUILD.txt' }
     foreach ($f in $files) {
         $to = Join-Path $kit $f
@@ -360,6 +431,11 @@ try {
         Test-Docker
         Set-Location -LiteralPath $Target
         Connect-Cameras
+    } elseif ($Certificate) {
+        $Target = Resolve-ProdPath -Explicit $Target
+        Test-Docker
+        Set-Location -LiteralPath $Target
+        Connect-Certificate
     } else {
         Test-Docker
         if (-not $Target) {

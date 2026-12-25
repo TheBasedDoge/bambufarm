@@ -26,6 +26,18 @@ func TestSaveKeepsEverythingElse(t *testing.T) {
 	}
 }
 
+// A password typed into the file by hand can hold what the setup page refuses.
+func TestSaveKeepsAHandWrittenPassword(t *testing.T) {
+	line := `bambu.users.admin.password=back\\slash$2a`
+	s := parseSettings(line + "\n")
+	if s.Password != `back\slash$2a` {
+		t.Fatalf("read as %q", s.Password)
+	}
+	if out := s.applyTo(line + "\n"); !strings.Contains(out, line+"\n") {
+		t.Errorf("the password was changed:\n%s", out)
+	}
+}
+
 func TestFirstSave(t *testing.T) {
 	out := Settings{Password: "secret1", Printers: []Printer{{ID: "printer1", Name: "P1S", Model: "p1s"}}}.applyTo("")
 	if !strings.Contains(out, "use-bouncy-castle=true\n") || !strings.Contains(out, "live-view=false\n") {

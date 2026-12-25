@@ -42,9 +42,11 @@ public class EbayApiClient {
      * @param cancelled       eBay has cancelled the order or refunded it in full
      * @param marketplaceFee  eBay's fee for the whole order as eBay reports it (0 until eBay has assessed it)
      * @param shippingCharged what the buyer paid for delivery
+     * @param shipBy          the latest moment eBay counts the first line item as shipped on time
      */
     public record Order(String orderId, String buyerUsername, Instant creationDate, String fulfillmentStatus,
-            List<LineItem> lineItems, String buyerNote, boolean cancelled, double marketplaceFee, double shippingCharged) {
+            List<LineItem> lineItems, String buyerNote, boolean cancelled, double marketplaceFee, double shippingCharged,
+            Optional<Instant> shipBy) {
 
         public boolean isShipped() {
             return "FULFILLED".equalsIgnoreCase(fulfillmentStatus);
@@ -411,7 +413,22 @@ public class EbayApiClient {
                 "CANCELED".equalsIgnoreCase(o.path("cancelStatus").path("cancelState").asText(""))
                         || "FULLY_REFUNDED".equalsIgnoreCase(o.path("orderPaymentStatus").asText("")),
                 o.path("totalMarketplaceFee").path("value").asDouble(0),
-                o.path("pricingSummary").path("deliveryCost").path("value").asDouble(0));
+                o.path("pricingSummary").path("deliveryCost").path("value").asDouble(0),
+                shipBy(o));
+    }
+
+    static Optional<Instant> shipBy(final JsonNode order) {
+        Optional<Instant> first = Optional.empty();
+        for (final JsonNode li : order.path("lineItems")) {
+            final String text = li.path("lineItemFulfillmentInstructions").path("shipByDate").asText("");
+            try {
+                final Instant at = Instant.parse(text);
+                first = first.filter(f -> f.isBefore(at)).or(() -> Optional.of(at));
+            } catch (java.time.format.DateTimeParseException ex) {
+                // no date on this line
+            }
+        }
+        return first;
     }
 
     private static Instant parseInstant(final String text) {

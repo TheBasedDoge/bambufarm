@@ -182,14 +182,14 @@ class StockAndHiddenOrderTest {
     }
 
     private static EtsyApiClient.Receipt receipt(final List<EtsyApiClient.Transaction> lines) {
-        return new EtsyApiClient.Receipt(77, "Buyer", false, true, "Paid", Instant.EPOCH, lines, "", 0, 20);
+        return new EtsyApiClient.Receipt(77, "Buyer", false, true, "Paid", Instant.EPOCH, lines, "", 0, 20, Optional.empty());
     }
 
     private static EbayApiClient.Order ebayOrder() {
         return new EbayApiClient.Order("77", "buyer", Instant.EPOCH, "NOT_STARTED", List.of(
                 new EbayApiClient.LineItem("a", null, String.valueOf(MAPPED), "Organizer", 1, List.of(), Optional.empty(), 10),
                 new EbayApiClient.LineItem("b", null, String.valueOf(DIGITAL), "Digital", 1, List.of(), Optional.empty(), 5)),
-                "", false, 0, 0);
+                "", false, 0, 0, Optional.empty());
     }
 
     private static final class QuietEvents extends OrderEventService {

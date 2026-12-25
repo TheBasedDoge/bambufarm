@@ -106,6 +106,7 @@ bambu.printers.printer1.access-code=ACCESS_CODE
 | `bambu.notifications.mqtt.username` | MQTT user |  |  |
 | `bambu.notifications.mqtt.password` | MQTT password |  |  |
 | `bambu.notifications.mqtt.topic` | MQTT topic | `bambufarm` | Events go to topic/printer/event. |
+| `bambu.notifications.certificate-days` | Certificate warning | `21` | Days before the HTTPS certificate ends that alerts start. They repeat at 7, 3 and 1 days. 0 turns them off. |
 | `bambu.digest-cron` | Daily digest schedule |  | A Quartz schedule such as 0 0 7 * * ?. Setting a time on the Alerts page is easier. |
 
 ## Etsy
@@ -151,7 +152,7 @@ bambu.printers.printer1.access-code=ACCESS_CODE
 | `bambu.mcp.read-token` | Agent token, read only |  | A long random value. Empty turns the agent connection off. |
 | `bambu.mcp.control-token` | Agent token, read and control |  | Also allows pausing, stopping and starting prints. |
 | `bambu.mcp.lite-token` | Token for local models |  | Works only on /mcp-lite. |
-| `bambu.mcp.tls-check` | Certificate to watch | `nginx:443` | Host and port the health check reads the certificate from. |
+| `bambu.mcp.tls-check` | Certificate to watch | `nginx:443` | Host and port of the web server that has the HTTPS certificate. The Certificate page, its alerts and the health check look there. |
 | `bambu.mcp.clock-check-url` | Clock check address | `https://www.cloudflare.com/` | The health check compares the app's clock with this site's. |
 | `bambu.desktop.token` | Desktop feed token |  | At least 24 characters. Empty turns the feed off. |
 

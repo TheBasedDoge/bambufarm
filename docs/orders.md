@@ -59,6 +59,8 @@ Queued jobs wait in a shared pool. Once a minute, each job goes to a printer tha
 
 Each order has a **Timeline** with everything that happened to it, from arrival to shipping.
 
+Each order shows the day to **ship by**, as Etsy or eBay gives it. Under **Settings > Alerts**, **Ship-by reminder** sends one alert per order on that day or up to three days before. It's off until you pick a day.
+
 ## Stock and the shelf planner
 
 **Stock > On hand** counts printed pieces per part, so listings that use the same part share one count. New orders take from stock first, and only the missing pieces are printed.

@@ -162,6 +162,20 @@ public class AutoQueueService {
     }
 
     /**
+     * Farms without Ollama only: whether pressing "Bed cleared" on a printer also starts a waiting order job on it. Off, the
+     * jobs wait until someone picks a printer for each. With Ollama the button has always done this.
+     */
+    public boolean isBedClearedStartsOrders() {
+        return settings.getOrDefault("bed-cleared-starts-orders", Boolean.FALSE);
+    }
+
+    public void setBedClearedStartsOrders(final boolean enabled) {
+        settings.put("bed-cleared-starts-orders", enabled);
+        save();
+        Log.infof("AutoQueueService: Bed cleared %s", enabled ? "starts waiting order jobs" : "leaves order jobs waiting");
+    }
+
+    /**
      * Whether a specific printer is allowed to receive auto-queued jobs. Defaults to {@code true}, so turning on
      * the global auto-queue toggle keeps sending to every printer as before; uncheck a printer here (on the Print
      * Queue page) to exclude it - e.g. run lights-out only on the P1S units and leave the H2D for manual jobs.
@@ -389,7 +403,31 @@ public class AutoQueueService {
     @Inject
     LibraryFileInfo fileInfo;
 
+    @Inject
+    FilamentCheckService filamentCheck;
+
     public Optional<Candidate> resolveSlot(final BambuPrinters.PrinterDetail detail, final MappingPart part) {
+        return resolveSlot(detail, part, tray -> true);
+    }
+
+    /**
+     * {@link #resolveSlot} for a job about to start: with {@link FilamentCheckService} on, a tray with too little filament
+     * left doesn't count. Only asked at that moment, because a new spool may well be on by the time the job's turn comes.
+     */
+    public Optional<Candidate> resolveForStart(final BambuPrinters.PrinterDetail detail, final MappingPart part) {
+        return filamentCheck.isEnabled()
+                ? resolveSlot(detail, part, tray -> filamentCheck.tooLittle(detail, tray, part).isEmpty())
+                : resolveSlot(detail, part);
+    }
+
+    /** What is short on the tray this part would otherwise print from, for the alert that says why nothing starts. */
+    public Optional<String> tooLittleFilament(final BambuPrinters.PrinterDetail detail, final MappingPart part) {
+        return resolveSlot(detail, part).map(Candidate::resolvedSlot)
+                .flatMap(slot -> filamentCheck.tooLittle(detail, BambuConst.trayKey(slot), part));
+    }
+
+    private Optional<Candidate> resolveSlot(final BambuPrinters.PrinterDetail detail, final MappingPart part,
+            final java.util.function.IntPredicate enough) {
         // A printer whose family has no file for this part is never a candidate, whatever it has loaded: the
         // library is sliced for the P1s, and the H2D only joins in for parts with an H2D file mapped.
         // ...and a file sliced for the other kind of printer never makes its printer a candidate either, so a
@@ -401,7 +439,8 @@ public class AutoQueueService {
         final boolean ready = printer.getGCodeState().isReady() && !printer.isBlocked();
         if (part.filamentType() == null) {
             // No material requirement - any printer, mapped slot (or default) as-is
-            return Optional.of(new Candidate(detail, ready, part.amsSlot()));
+            return part.amsSlot() == null || enough.test(BambuConst.trayKey(part.amsSlot()))
+                    ? Optional.of(new Candidate(detail, ready, part.amsSlot())) : Optional.empty();
         }
         final String want = part.filamentType().strip().toUpperCase();
         final Map<Integer, String> trays = printer.getAmsTrayTypes();
@@ -416,7 +455,7 @@ public class AutoQueueService {
         if (part.amsSlot() != null) {
             // Strict: the mapped tray must currently hold the wanted material, in the wanted colour
             final int key = BambuConst.trayKey(part.amsSlot());
-            return want.equals(trays.get(key)) && colorOk.test(key)
+            return want.equals(trays.get(key)) && colorOk.test(key) && enough.test(key)
                     ? Optional.of(new Candidate(detail, ready, part.amsSlot()))
                     : Optional.empty();
         }
@@ -427,6 +466,7 @@ public class AutoQueueService {
                 .filter(e -> want.equals(e.getValue()))
                 .map(Map.Entry::getKey)
                 .filter(colorOk::test)
+                .filter(enough::test)
                 .sorted(Comparator.comparingInt(slot -> slot == BambuConst.AMS_TRAY_VIRTUAL ? Integer.MAX_VALUE : slot))
                 .findFirst()
                 .map(key -> new Candidate(detail, ready, BambuConst.trayNumber(key)));

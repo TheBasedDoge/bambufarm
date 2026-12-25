@@ -85,6 +85,11 @@ public class DispatchQueueService {
      * so and the daily digest lists it. A reminder every three hours is enough to not be forgotten.
      */
     private static final Duration BLOCKED_NOTIFY_INTERVAL = Duration.ofHours(3);
+    /**
+     * The switch on the Alerts page for the {@code dispatch_blocked} alerts that only say no printer is free.
+     * They still go out as {@code dispatch_blocked}, so whatever listens for that keeps working.
+     */
+    public static final String FARM_BUSY = "farm_busy";
     /** How long after a dispatch to confirm the printer actually began printing (not just accepted the command). */
     private static final Duration START_VERIFY_AFTER = Duration.ofSeconds(90);
     /** Clock slack when asking print history whether a print began after a command was sent. */
@@ -414,10 +419,13 @@ public class DispatchQueueService {
         }
         final OrderRef ref = job.get().orderRef();
         if (ref != null) {
-            tracking.removeExpectedJobs(ref.market(), ref.orderId(), 1);
+            final boolean complete = tracking.removeExpectedJobs(ref.market(), ref.orderId(), 1);
             if (!cancelled(ref)) { // a cancellation records its own line
                 events.record(ref, OrderEventService.WITHDRAWN, null,
                         "Removed from the dispatch pool by hand: " + OrderEventService.baseName(job.get().part().path()));
+                if (complete) {
+                    ReadyToShip.announce(ref, tracking, events, notificationService);
+                }
             }
         }
         return true;
@@ -513,7 +521,13 @@ public class DispatchQueueService {
         }
         if (!aiService.isConfigured()) {
             // A farm without Ollama runs like this on purpose: say it once, as something to do, not as a fault.
-            reportBlocked("ai-none", sendByHand(pool.size()), null, null, BlockKind.WAITING, false);
+            if (!autoQueueService.isBedClearedStartsOrders()) {
+                reportBlocked("ai-none", sendByHand(pool.size()), null, null, BlockKind.WAITING, false);
+            } else if (clearedByHand().isEmpty()) {
+                reportBlocked("ai-none", clearABed(pool.size()), null, null, BlockKind.WAITING, false);
+            } else {
+                startOnCleared();
+            }
             return;
         }
         if (!aiService.isEnabled()) {
@@ -578,6 +592,12 @@ public class DispatchQueueService {
                     .formatted(waiting.size(), needed.isEmpty() ? "" : " (" + needed + ")"), null, null, BlockKind.ATTENTION, true);
             return;
         }
+        final List<String> tooLittle = lowFilament(optedIn, waiting);
+        if (!tooLittle.isEmpty()) {
+            reportBlocked("low-filament", "%d order job(s) waiting, but no loaded spool has enough filament left: %s. Load a fuller one and correct its grams on the Spools page if you track it there."
+                    .formatted(waiting.size(), String.join("; ", tooLittle)), null, null, BlockKind.ATTENTION, true);
+            return;
+        }
         final Instant now = Instant.now();
         final long printing = optedIn.stream().filter(pd -> pd.printer().getGCodeState().isPrinting()).count();
         final long ownQueue = optedIn.stream()
@@ -604,10 +624,17 @@ public class DispatchQueueService {
         if (failedHere > 0) {
             why.add("%d left out of a retry because it failed there".formatted(failedHere));
         }
-        final long other = optedIn.size() - printing - ownQueue - backedOff - failedHere;
-        if (other > 0) {
-            why.add("%d offline or not ready".formatted(other));
-        }
+        // Whatever is left, by what is really the matter: an idle printer with another filament in it used to be
+        // called "offline or not ready".
+        final List<BambuPrinters.PrinterDetail> rest = optedIn.stream()
+                .filter(pd -> !pd.printer().getGCodeState().isPrinting())
+                .filter(pd -> !pd.printer().getGCodeState().isReady() || queueService.size(pd.name()) == 0
+                        && !dirtyUntil.getOrDefault(pd.name(), Instant.MIN).isAfter(now)
+                        && !waiting.stream().allMatch(j -> leftToOthers(j, pd.name(), now)))
+                .toList();
+        final Map<String, Long> others = rest.stream().collect(java.util.stream.Collectors.groupingBy(
+                pd -> whyNotFree(pd, waiting), java.util.TreeMap::new, java.util.stream.Collectors.counting()));
+        others.forEach((reason, n) -> why.add("%d %s".formatted(n, reason)));
         // "when" is the actual question when everything is busy - we know each printer's remaining minutes
         final String eta = optedIn.stream()
                 .filter(pd -> pd.printer().getGCodeState().isPrinting())
@@ -616,9 +643,38 @@ public class DispatchQueueService {
                 .map(pd -> " Next free: %s in %s.".formatted(pd.name(),
                         formatMinutes(pd.printer().getRemainingMinutes())))
                 .orElse("");
-        reportBlocked("waiting-for-printer", "%d order job(s) waiting - all %d printers busy (%s).%s"
+        reportBlocked("waiting-for-printer", "%d order job(s) waiting - none of the %d printers can take one now (%s).%s"
                 .formatted(waiting.size(), optedIn.size(), String.join(", ", why), eta),
                 null, null, BlockKind.WAITING, false);
+    }
+
+    private String whyNotFree(final BambuPrinters.PrinterDetail pd, final List<PendingJob> waiting) {
+        final BambuConst.GCodeState state = pd.printer().getGCodeState();
+        if (state == BambuConst.GCodeState.OFFLINE || state == BambuConst.GCodeState.UNKNOWN) {
+            return "offline";
+        }
+        if (faultHold.isHeld(pd.name())) {
+            return "on hold";
+        }
+        if (state == BambuConst.GCodeState.PAUSE) {
+            return "paused";
+        }
+        return waiting.stream().noneMatch(j -> autoQueueService.resolveForStart(pd, j.part()).isPresent())
+                ? "without the right file or filament" : "not ready";
+    }
+
+    /** What is short, when the only thing between the waiting jobs and a printer is the amount left on its spool. */
+    private List<String> lowFilament(final List<BambuPrinters.PrinterDetail> optedIn, final List<PendingJob> waiting) {
+        final java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        for (final BambuPrinters.PrinterDetail pd : optedIn) {
+            for (final PendingJob j : waiting) {
+                if (autoQueueService.resolveForStart(pd, j.part()).isPresent()) {
+                    return List.of();
+                }
+                autoQueueService.tooLittleFilament(pd, j.part()).ifPresent(out::add);
+            }
+        }
+        return out.stream().limit(3).toList();
     }
 
     /** Set once the first tick has rebuilt cooldowns from history; this only ever needs to run at startup. */
@@ -755,6 +811,28 @@ public class DispatchQueueService {
                 .formatted(jobs, jobs == 1 ? " is" : "s are");
     }
 
+    /** The same with {@link AutoQueueService#isBedClearedStartsOrders} on, when no bed was cleared just now. */
+    static String clearABed(final int jobs) {
+        return "%d order job%s waiting for a clear bed: press Bed cleared on a printer with the right filament, or pick one under \"Send to\" on the Automation page."
+                .formatted(jobs, jobs == 1 ? " is" : "s are");
+    }
+
+    /** Free printers whose bed a person marked clear a moment ago. */
+    private List<BambuPrinters.PrinterDetail> clearedByHand() {
+        return readyPrinters().stream().filter(pd -> bedClear.hasPass(pd.name())).toList();
+    }
+
+    /** One job for each of those. Every one has the pass, so no camera is asked. */
+    private void startOnCleared() {
+        boolean claimed = false;
+        for (final BambuPrinters.PrinterDetail pd : clearedByHand()) {
+            claimed |= tryDispatch(pd);
+        }
+        if (!claimed) {
+            reportNoCandidate();
+        }
+    }
+
     /**
      * Runs a dispatch pass now instead of at the next minute tick - for the "Bed cleared" button, where the
      * whole point is not to wait.
@@ -779,7 +857,17 @@ public class DispatchQueueService {
             return "Auto-Start master switch is OFF - turn it on first, nothing can start automatically.";
         }
         if (!aiService.isConfigured()) {
-            return sendByHand(pool.size());
+            if (!autoQueueService.isBedClearedStartsOrders()) {
+                return sendByHand(pool.size());
+            }
+            if (clearedByHand().isEmpty()) {
+                return clearABed(pool.size());
+            }
+            jobBackoff.clear();
+            clearBlocked();
+            final int waiting = pool.size();
+            startOnCleared();
+            return getBlockedStatus().orElse("Starting %d of %d waiting job(s).".formatted(waiting - pool.size(), waiting));
         }
         if (!aiService.isEnabled()) {
             return "AI checks are off, so the bed-clear gate can't run (fail-closed). Turn AI Checks on first.";
@@ -937,8 +1025,18 @@ public class DispatchQueueService {
         return StartVerdict.NOT_STARTED;
     }
 
-    /** The bed-check verdict for the dispatch notification, so Discord doubles as an audit trail of every decision. */
-    private String bedVerdict(final String printerName) {
+    /** The verdict of a start nobody had to check. */
+    static final String CLEARED_BY_HAND = "Bed marked clear by hand - camera check skipped";
+
+    /**
+     * The bed-check verdict for the dispatch notification, so Discord doubles as an audit trail of every decision.
+     *
+     * @param verdict what let this job through. The last check on record is an older one when no check was run.
+     */
+    private String bedVerdict(final String printerName, final String verdict) {
+        if (CLEARED_BY_HAND.equals(verdict)) {
+            return "\n\u21b3 " + verdict;
+        }
         return aiService.getLastCheck(printerName)
                 .filter(c -> "bed-clear".equals(c.checkType()))
                 // Name the number AND its limit. "[pixel diff 18.62]" was the score (max of mean and worst block)
@@ -973,9 +1071,20 @@ public class DispatchQueueService {
         if (pendingStarts.containsKey(pd.name())) {
             return false;
         }
+        // Two passes can run at once (the minute tick and a pressed "Bed cleared"): only one gets the printer.
+        if (!inFlight.add(pd.name())) {
+            return false;
+        }
         // Claim the job up front: two printers checked concurrently must never end up printing the same copy.
-        final Optional<Match> matchOpt = claimJobFor(pd);
+        final Optional<Match> matchOpt;
+        try {
+            matchOpt = claimJobFor(pd);
+        } catch (RuntimeException ex) {
+            inFlight.remove(pd.name()); // or this printer would get nothing more until a restart
+            throw ex;
+        }
         if (matchOpt.isEmpty()) {
+            inFlight.remove(pd.name());
             return false; // no dispatchable job whose filament this printer has loaded
         }
         final Match match = matchOpt.get();
@@ -985,16 +1094,14 @@ public class DispatchQueueService {
             // than the camera can give, so the check is skipped - once; the pass is spent here.
             Log.infof("DispatchQueueService: %s: bed was marked clear by hand - dispatching without a camera check",
                     pd.name());
-            inFlight.add(pd.name());
             try {
                 completeDispatch(pd, match, Optional.of(new OllamaService.AiResult(true, OllamaService.Severity.OK,
-                        "Bed marked clear by hand - camera check skipped")), null);
+                        CLEARED_BY_HAND)), null);
             } finally {
                 inFlight.remove(pd.name());
             }
             return true;
         }
-        inFlight.add(pd.name());
         boolean handedOff = false;
         try {
             aiService.checkBedClear(pd.name(), "auto-start").whenComplete((result, throwable) -> {
@@ -1196,6 +1303,12 @@ public class DispatchQueueService {
                                     pendingStarts.remove(pd.name());
                                     match.extras().forEach(this::returnToPool);
                                     returnToPool(job);
+                                } else if (!autoStartService.isEnabled(pd.name()) && queueService.takeJob(pd.name(), job.id())) {
+                                    // Still first in this printer's own queue, which nothing starts by itself when its
+                                    // auto-start is off: the job would sit there and keep the printer from any other.
+                                    dirtyUntil.put(pd.name(), Instant.now().plus(DIRTY_BACKOFF));
+                                    match.extras().forEach(this::returnToPool);
+                                    recordJobFailure(job, pd.name(), String.valueOf(err));
                                 }
                             });
                     return new SendOutcome(null, null);
@@ -1281,8 +1394,9 @@ public class DispatchQueueService {
                         job.part().pathFor(pd.printer().getModel()).orElse(job.part().path()),
                         match.pieces() > 1 ? " - one plate of %d pieces".formatted(match.pieces()) : "",
                         job.orderRef() == null ? "" : " (" + job.orderRef().label() + ")",
-                        bedVerdict(pd.name())),
-                aiService.getLastCheck(pd.name()).map(PrintAiService.CheckRecord::snapshot).orElse(null));
+                        bedVerdict(pd.name(), verdict)),
+                CLEARED_BY_HAND.equals(verdict) ? null
+                        : aiService.getLastCheck(pd.name()).map(PrintAiService.CheckRecord::snapshot).orElse(null));
     }
 
     /**
@@ -1354,7 +1468,7 @@ public class DispatchQueueService {
                 if (jobParked.containsKey(job.id()) || jobBackoff.getOrDefault(job.id(), Instant.MIN).isAfter(now)) {
                     continue;
                 }
-                final Optional<AutoQueueService.Candidate> c = autoQueueService.resolveSlot(pd, job.part());
+                final Optional<AutoQueueService.Candidate> c = autoQueueService.resolveForStart(pd, job.part());
                 if (c.isEmpty() || leftToOthers(job, pd.name(), now)) {
                     continue;
                 }
@@ -1503,6 +1617,10 @@ public class DispatchQueueService {
             return;
         }
         blockedNotifiedAt.put(reasonKey, Instant.now());
+        if ("waiting-for-printer".equals(reasonKey) && notificationService.isEventSuppressed(FARM_BUSY)) {
+            Log.infof("DispatchQueueService: %s", message);
+            return;
+        }
         if (kind == BlockKind.WAITING) {
             Log.infof("DispatchQueueService: %s", message);
         } else {

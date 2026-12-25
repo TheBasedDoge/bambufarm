@@ -132,6 +132,12 @@ func (f *farm) run(ctx context.Context) {
 			}
 			continue
 		}
+		// The app only answers this PC, or the network too, from its next start on. The address in front of it has to agree.
+		if f.door != nil {
+			if err := f.door.open(st.AllowLAN); err != nil {
+				log.Printf("changing who can open BambuFarm: %v", err)
+			}
+		}
 		started := time.Now()
 		c, err := f.startApp()
 		if err != nil {

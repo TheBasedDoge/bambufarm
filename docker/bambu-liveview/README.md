@@ -7,13 +7,14 @@ On Windows, use the installer instead: see [Docker farm](../../docs/docker-farm.
 | `server - compose.yml` | `compose.yml`. Replace `FARM_TIMEZONE`, for example with `Europe/Berlin` |
 | `server - Dockerfile` | `Dockerfile` |
 | `reverse-proxy.conf` | `reverse-proxy.conf`. Replace `YOUR_HOSTNAME`, or use `_` for any name |
+| `nginx-certificate.sh` | `nginx-certificate.sh` |
 | `example - mediamtx.yml` | `mediamtx.yml` |
 | `example - mediamtx.env` | `mediamtx.env`. Enter this computer's address in `MTX_WEBRTCADDITIONALHOSTS` |
 | `example - printers.list` | `printers.list`, only for X1 and H2 cameras |
 
 1. Copy these into a new folder under their new names, with `build-printers-env.sh` and the app as `bambu-web.jar`.
 2. Add a certificate as `cert.pem` and `key.pem`.
-3. Make a `data` folder with a `.env` file in it. Start from the [smallest example](../../docs/settings.md#smallest-working-file) and add:
+3. Make a `data` folder with an empty `https` folder and a `.env` file in it. Start from the [smallest example](../../docs/settings.md#smallest-working-file) and add:
 
    ```properties
    bambu.use-bouncy-castle=true
@@ -25,7 +26,7 @@ On Windows, use the installer instead: see [Docker farm](../../docs/docker-farm.
 
 Run `build-printers-env.sh` again after a printer's firmware update if its picture is gone: the printer then has a new certificate.
 
-`data/.env`, `key.pem`, `printers.list` and `printers.env` contain secrets. Keep them out of git.
+`data/.env`, `data/https`, `key.pem`, `printers.list` and `printers.env` contain secrets. Keep them out of git.
 
 `example - compose.yml` is the older layout, where each part is configured separately.
 
