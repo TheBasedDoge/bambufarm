@@ -1,0 +1,208 @@
+package com.tfyre.bambu.printer;
+
+import com.tfyre.bambu.BambuConfig;
+import com.vaadin.flow.server.StreamResource;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import io.quarkus.logging.Log;
+import io.quarkus.scheduler.Scheduler;
+import io.vertx.core.Vertx;
+import io.vertx.core.buffer.Buffer;
+import io.vertx.core.net.NetClient;
+import io.vertx.core.net.NetClientOptions;
+import io.vertx.core.net.NetSocket;
+import jakarta.enterprise.context.Dependent;
+import jakarta.inject.Inject;
+import java.io.ByteArrayInputStream;
+import java.net.URI;
+import java.time.OffsetDateTime;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+
+/**
+ *
+ * @author Francois Steyn - (fsteyn@tfyre.co.za)
+ */
+@Dependent
+public class BambuPrinterStream {
+
+    private static final byte[] EMPTY = new byte[32];
+    private static final int MAX_SIZE = 10_000_000;
+    // Minimum plausible JPEG size — anything smaller is likely a protocol control message
+    private static final int MIN_JPEG_SIZE = 1000;
+
+    private final NetClient client;
+    private NetSocket socket;
+
+    private OffsetDateTime nextImage = OffsetDateTime.now();
+
+    @Inject
+    ScheduledExecutorService executor;
+
+    private BambuConfig.Printer config;
+    private boolean enabled;
+    private String name;
+    private Consumer<BambuPrinter.Thumbnail> consumer;
+
+    private final AtomicBoolean running = new AtomicBoolean();
+    private boolean rtspsWarned = false;
+    /**
+     * Consecutive watchdog misses. Drives two things: after five misses reconnects are attempted every fifth
+     * minute instead of every minute (a printer that is off is not coming back because we knocked harder),
+     * and only the first miss and every tenth after it are logged. One printer being unplugged for two days
+     * used to produce 2,900 identical ERROR lines and 10 MB of log, which buried everything else that week.
+     */
+    private int misses = 0;
+
+    @Inject
+    public BambuPrinterStream(final Vertx vertx) {
+        final NetClientOptions options = new NetClientOptions()
+                .setHostnameVerificationAlgorithm("")
+                .setSsl(true)
+                .setTrustAll(true);
+        client = vertx.createNetClient(options);
+    }
+
+    public void setup(final boolean enabled, final Scheduler scheduler, final String name, final BambuConfig.Printer config, final Consumer<BambuPrinter.Thumbnail> consumer) {
+        this.enabled = enabled;
+        this.name = name;
+        this.config = config;
+        this.consumer = consumer;
+
+        if (!enabled) {
+            return;
+        }
+
+        scheduler.newJob("%s.checkLastImage#%s".formatted(getClass().getName(), name))
+                .setInterval("1m")
+                .setTask(e -> checkLastImage())
+                .schedule();
+    }
+
+    private Buffer getHandshake() {
+        return Buffer.buffer(80)
+                .appendIntLE(0x40)
+                .appendIntLE(0x3000)
+                .appendLong(0)
+                .appendString(config.username())
+                .appendBytes(EMPTY, 0, 32 - config.username().length())
+                .appendString(config.accessCode())
+                .appendBytes(EMPTY, 0, 32 - config.accessCode().length());
+    }
+
+    private URI getURI() {
+        return URI.create(config.stream().url().orElseGet(() -> "ssl://%s:%d".formatted(config.ip(), config.stream().port())));
+    }
+
+    private void startStream() {
+        rtspsWarned = false;
+        final URI uri = getURI();
+        client.connect(uri.getPort(), uri.getHost())
+                .onSuccess(_s -> {
+                    socket = _s;
+                    final ByteBuf buffer = Unpooled.buffer(0, MAX_SIZE);
+                    socket.handler(h -> {
+                        buffer.writeBytes(h.getBytes());
+                        Log.debugf("%s: readable %d", name, buffer.readableBytes());
+                        if (buffer.readableBytes() <= 16) {
+                            return;
+                        }
+
+                        buffer.markReaderIndex();
+                        final int size = buffer.readIntLE();
+                        Log.debugf("%s: size %d", name, size);
+                        buffer.skipBytes(4 + 8);
+                        if (buffer.readableBytes() < size) {
+                            buffer.resetReaderIndex();
+                            return;
+                        }
+
+                        final byte[] data = new byte[size];
+                        buffer.readBytes(data).discardReadBytes();
+
+                        if (size < MIN_JPEG_SIZE) {
+                            if (!rtspsWarned) {
+                                rtspsWarned = true;
+                                Log.warnf("%s: Port 6000 stream returned a %d-byte control message instead of a JPEG frame. "
+                                        + "X1C/H2D cameras use RTSPS on port 322 — configure go2rtc and set stream.live-view=true / stream.url in your runtime config.", name, size);
+                            }
+                            return;
+                        }
+
+                        if (misses > 0) {
+                            Log.infof("%s: camera stream back after %d missed watchdog check(s)", name, misses);
+                            misses = 0;
+                        }
+                        consumer.accept(new BambuPrinter.Thumbnail(OffsetDateTime.now(), new StreamResource("image.jpg", () -> new ByteArrayInputStream(data)), data));
+                        nextImage = OffsetDateTime.now().plus(config.stream().watchDog());
+                    })
+                            .write(getHandshake())
+                            .onFailure(h -> {
+                                Log.errorf(h, "%s: socketFailure", name);
+                            });
+                })
+                .onFailure(h -> {
+                    if (shouldLogMiss()) {
+                        Log.errorf("%s: clientFailure: %s - %s%s", name, h.getClass().getName(), h.getMessage(),
+                                misses > 1 ? " (miss %d - next log at %d)".formatted(misses, nextLoggedMiss()) : "");
+                    }
+                });
+    }
+
+    private void closeSocket() {
+        if (socket == null) {
+            return;
+        }
+        socket.close();
+        socket = null;
+    }
+
+    public void checkLastImage() {
+        if (!running.get()) {
+            return;
+        }
+        if (nextImage.isAfter(OffsetDateTime.now())) {
+            return;
+        }
+        misses++;
+        if (shouldLogMiss()) {
+            Log.errorf("%s: No image received since %s%s", name, nextImage,
+                    misses > 1 ? " (miss %d - reconnecting every %d min, next log at miss %d)"
+                            .formatted(misses, misses >= 5 ? 5 : 1, nextLoggedMiss()) : "");
+        }
+        if (misses >= 5 && misses % 5 != 0) {
+            return; // backed off: leave the dead socket alone until the fifth minute
+        }
+        closeSocket();
+        executor.schedule(this::startStream, 10, TimeUnit.SECONDS);
+    }
+
+    private boolean shouldLogMiss() {
+        return misses <= 1 || misses % 10 == 0;
+    }
+
+    private int nextLoggedMiss() {
+        return misses < 10 ? 10 : (misses / 10 + 1) * 10;
+    }
+
+    public void start() {
+        if (!enabled) {
+            return;
+        }
+        nextImage = OffsetDateTime.now();
+        running.set(true);
+        startStream();
+    }
+
+    public void stop() {
+        if (!enabled) {
+            return;
+        }
+        running.set(false);
+        Log.infof("%s: stopping", name);
+        closeSocket();
+    }
+
+}

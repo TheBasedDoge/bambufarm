@@ -1,0 +1,66 @@
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+nbactions.xml
+nb-configuration.xml
+.DS_Store
+.idea
+
+# The following files are generated/updated by vaadin-maven-plugin
+bambu/node_modules/
+bambu/frontend/generated/
+bambu/.flow-node-tasks.lock
+bambu/styles.css
+.env
+
+/docker/bambu-local-dev/vsftpd/home/
+/docker/bambu-local-dev/*.crt
+/docker/bambu-local-dev/*.key
+/docker/bambu-local-dev/*.srl
+/docker/bambu-local-dev/*.csr
+
+/docker/bambu-liveview/bambu-web-*
+/docker/bambu-liveview/compose.yml
+/docker/bambu-liveview/mediamtx.yml
+
+# Generated Vaadin production frontend bundle
+bambu/src/main/bundles/
+
+# Deployment/runtime folder if copied into the repo dir (contains the built jar + .env secrets - never commit)
+/bambu-liveview/
+# Vaadin build-tool files that can appear at the repo root
+/bambu/package.json
+/bambu/package-lock.json
+/bambu/tsconfig.json
+/bambu/types.d.ts
+/bambu/.vaadin-node-tasks.lock
+
+# machine-specific: where the prod compose folder is (read by bambufarm-common.ps1)
+prod-path.txt
+
+# build.ps1 output (jar staged for copying to the prod box)
+dist/
+
+# live view: contain printer access codes
+docker/bambu-liveview/printers.list
+docker/bambu-liveview/printers.env
+docker/bambu-liveview/mediamtx.env
+
+# Settings, certificates, keys and farm data - never commit
+.env*
+*.key
+*.crt
+*.pem
+*.p12
+*.pfx
+*.jks
+bambu-*.json
+installer/private-words.txt
+
+# Thumbnail Generator test output
+etsystudio/test_output/
+etsystudio/**/__pycache__/
+desktop/rainmeter/dist/

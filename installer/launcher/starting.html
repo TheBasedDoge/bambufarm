@@ -1,0 +1,6 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BambuFarm</title>
+<style>:root{color-scheme:dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#000;color:#e8edf2;font:16px/1.5 system-ui,"Segoe UI",sans-serif}main{max-width:26rem;padding:2rem;text-align:center}h1{font-size:1.4rem;margin:.2em 0}p{color:#9aa4b2}.bar{height:4px;border-radius:2px;background:#16301f;overflow:hidden;margin:1.5rem 0}.bar i{display:block;width:35%;height:100%;background:#00ae42;animation:m 1.4s ease-in-out infinite alternate}@keyframes m{to{transform:translateX(186%)}}@media(prefers-reduced-motion:reduce){.bar i{animation:none;width:100%}}.bad{color:#ffb4a8}</style></head><body><main>
+{{if .NeedsSetup}}<h1>BambuFarm isn't set up yet</h1><p>Right-click the BambuFarm icon near the clock and choose <b>Printers and password</b>. Windows may hide the icon behind the ^ arrow.</p>
+{{else}}<h1>BambuFarm is starting</h1><div class="bar"><i></i></div><p>This usually takes under a minute. The page opens by itself.</p><p class="bad" id="p">{{.Problem}}</p>
+<script>setInterval(async()=>{try{const s=await(await fetch('/_launcher/state')).json();document.getElementById('p').textContent=s.problem;if(s.ready)location.reload()}catch(e){}},1500)</script>{{end}}
+</main></body></html>

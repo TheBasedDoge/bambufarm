@@ -1,0 +1,4763 @@
+/*
+   Card grids derive their column count from the container width (auto-fill):
+   each card is at least --bambu-card-min wide, so phones always get a single
+   full-width column and ultrawides get many - no viewport media queries needed.
+*/
+:root {
+    --bambu-card-min: 380px;
+}
+
+.header-content {
+    display: flex;
+    align-items: center;
+    flex-grow: 1;
+    justify-content: center;
+    gap: var(--lumo-space-m);
+    flex-wrap: wrap;
+}
+
+/* Header buttons: icon + hideable label */
+.header-content vaadin-button .btn-label {
+    margin-left: var(--lumo-space-xs);
+}
+
+/* Compact header: hide title + labels, one non-wrapping scrollable row.
+   Applies to everything below the wide-desktop breakpoint (phones, Z Fold cover + inner).
+   Note: outer .main-header flex-wrap is forced nowrap via Java inline style in MainLayout. */
+@media screen and (max-width: 1110px) {
+    .main-header .header-title {
+        display: none;
+    }
+    .main-header .header-content {
+        justify-content: flex-start;
+        flex-grow: 1;
+        gap: var(--lumo-space-xs);
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+    }
+    .main-header .header-content::-webkit-scrollbar {
+        display: none;
+    }
+    .header-content vaadin-button .btn-label {
+        display: none;
+    }
+    /* Compact selects — short option text fits fine at 80px */
+    .header-content vaadin-select {
+        min-width: 0 !important;
+        width: 80px !important;
+        flex-shrink: 0;
+    }
+    .header-content vaadin-button {
+        flex-shrink: 0;
+    }
+}
+
+/* Wide screens: the header controls are centred in the space left after the title and the status chip.
+   They used to be centred on the whole bar with position:absolute, which takes them out of the row - so once
+   the status chip arrived (2026-10-07) the controls were drawn on top of it. In the row, the chip shortens
+   (ellipsis) before anything overlaps. */
+@media screen and (min-width: 1111px) {
+    .main-header .header-content {
+        flex: 1 1 auto;
+        min-width: 0;
+        justify-content: safe center;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    .main-header .header-content > * {
+        flex-shrink: 0;
+    }
+}
+
+/* A page with a lot of its own controls (the Dashboard): icons only for the lesser ones until there is room, so
+   they don't run under the status chip or off the end. Every one of them has a tooltip. */
+@media screen and (min-width: 1111px) and (max-width: 1759px) {
+    .header-content:has(> :nth-child(5)) vaadin-button:not([theme~="primary"]) .btn-label {
+        display: none;
+    }
+}
+
+/* Phones: a page's own controls get the row; the status chip next to them shrinks to its coloured dot. */
+@media screen and (max-width: 700px) {
+    .main-header:has(.header-content > *) .header-chip {
+        flex: none;
+        padding: 6px;
+    }
+    .main-header:has(.header-content > *) .header-chip > span:last-child,
+    .header-content .header-page-title + span {
+        display: none;
+    }
+    .header-content vaadin-combo-box {
+        flex: 1 1 120px;
+        min-width: 0;
+        width: auto;
+    }
+}
+
+/* The app mark in the navbar - the same artwork as the browser tab and the installed PWA icon. */
+.main-header .header-mark {
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
+    border-radius: 6px;
+    display: block;
+}
+
+/* Sidebar: narrower drawer with icon links.
+   --bambu-rail-ms is the single source of truth for the collapse timing: the CSS transitions below and the
+   delayed resize dispatch in MainLayout both key off it, and they have to agree or the content reflows at the
+   wrong moment. Change one, change the other. */
+:root {
+    --bambu-rail-ms: 220ms;
+    --bambu-rail-ease: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+vaadin-app-layout::part(drawer) {
+    width: 200px;
+    min-width: 200px;
+    display: flex;
+    flex-direction: column;
+    /* overflow-x hidden is what makes the collapse read as a flyout rather than a reflow: the labels slide
+       out under the edge instead of wrapping or being cut mid-glyph on the way. */
+    overflow-x: hidden;
+    transition: width var(--bambu-rail-ms) var(--bambu-rail-ease),
+                min-width var(--bambu-rail-ms) var(--bambu-rail-ease);
+}
+
+[slot="drawer"] a.drawer-link {
+    display: flex;
+    align-items: center;
+    gap: var(--lumo-space-s);
+    white-space: nowrap;
+}
+
+[slot="drawer"] a.drawer-link vaadin-icon {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    color: var(--lumo-secondary-text-color);
+}
+
+/* The label animates via max-width + opacity, NOT display:none - display isn't animatable, and toggling it is
+   what made the old collapse snap. The label fades first and finishes narrowing after, so the icons settle
+   into the rail rather than arriving with text still on top of them. */
+[slot="drawer"] a.drawer-link > span {
+    max-width: 140px;
+    opacity: 1;
+    overflow: hidden;
+    transition: max-width var(--bambu-rail-ms) var(--bambu-rail-ease),
+                opacity calc(var(--bambu-rail-ms) * 0.6) ease;
+}
+
+/* Settings / logout pinned to the bottom of the drawer */
+[slot="drawer"].drawer-controls {
+    margin-top: auto;
+    opacity: 1;
+    transition: opacity calc(var(--bambu-rail-ms) * 0.6) ease;
+}
+
+.drawer-reset-order {
+    margin-top: var(--lumo-space-xs);
+    color: var(--lumo-secondary-text-color);
+}
+
+/* Which build is running, under Logout */
+.drawer-build {
+    color: var(--lumo-secondary-text-color);
+    font-size: var(--lumo-font-size-xs);
+    line-height: 1.4;
+}
+
+/* Icon-only rail mode (desktop, toggled via the menu button) */
+vaadin-app-layout.drawer-rail::part(drawer) {
+    width: 60px;
+    min-width: 60px;
+}
+
+vaadin-app-layout.drawer-rail [slot="drawer"] a.drawer-link > span {
+    max-width: 0;
+    opacity: 0;
+}
+
+/* Hidden by opacity rather than display so it fades with everything else. pointer-events and visibility both
+   matter: an invisible checkbox that still takes clicks is worse than a visible one. */
+vaadin-app-layout.drawer-rail [slot="drawer"].drawer-controls {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+/* Set while the rail state is restored from localStorage on load, so a remembered collapse doesn't play as an
+   animation on every page view. */
+vaadin-app-layout.no-anim::part(drawer),
+vaadin-app-layout.no-anim [slot="drawer"] a.drawer-link > span,
+vaadin-app-layout.no-anim [slot="drawer"].drawer-controls {
+    transition: none !important;
+}
+
+/* Drag-to-reorder the menu. The line marks where the item will land, on the edge the pointer is nearest -
+   an outline around the hovered row would say "drop onto this", which isn't what happens. */
+[slot="drawer"] a.drawer-link.nav-dragging {
+    opacity: 0.4;
+}
+
+[slot="drawer"] a.drawer-link.nav-drop-before {
+    box-shadow: inset 0 2px 0 0 var(--lumo-primary-color);
+}
+
+[slot="drawer"] a.drawer-link.nav-drop-after {
+    box-shadow: inset 0 -2px 0 0 var(--lumo-primary-color);
+}
+
+/* Deliberately no cursor: grab on these. They are navigation links first - clicking is what you do with them
+   ninety-nine times out of a hundred - and a grab cursor would signal the rare action at the expense of the
+   common one. The "Reset menu order" button at the bottom is what tells you the order is yours to change. */
+
+/* Motion here is decoration - the rail works identically without it. Anyone who has asked their OS not to
+   animate things has asked for a reason. */
+@media (prefers-reduced-motion: reduce) {
+    vaadin-app-layout::part(drawer),
+    [slot="drawer"] a.drawer-link > span,
+    [slot="drawer"].drawer-controls {
+        transition: none;
+    }
+}
+
+.dashboard-view {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--bambu-card-min, 380px)), 1fr));
+    gap: var(--lumo-space-m);
+    padding: var(--lumo-space-s);
+}
+
+.dashboard-view > * {
+    /* explicit size: Vaadin layout elements do not reliably stretch to fill grid cells */
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+    grid-column: span 1;
+}
+
+/* Fixed column count mode — overrides auto-fill when the header select is not "Auto" */
+.dashboard-view.dashboard-view--fixed-cols {
+    grid-template-columns: repeat(var(--dash-cols, 2), 1fr);
+}
+
+.dashboard-view > .bspan-2,
+.camera-view > .bspan-2 {
+    grid-column: span 2;
+}
+
+.dashboard-view > .bspan-3,
+.camera-view > .bspan-3 {
+    grid-column: span 3;
+}
+
+.dashboard-view > .bspan-4,
+.camera-view > .bspan-4 {
+    grid-column: span 4;
+}
+
+.dashboard-view > .bspan-5,
+.camera-view > .bspan-5 {
+    grid-column: span 5;
+}
+
+.dashboard-view > .bspan-6,
+.camera-view > .bspan-6 {
+    grid-column: span 6;
+}
+
+/* Overview bar spans the full grid width */
+.dashboard-view > .dashboard-overview {
+    grid-column: 1 / -1;
+}
+
+.dashboard-overview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--lumo-space-l);
+    padding: var(--lumo-space-s) var(--lumo-space-m);
+    border-radius: var(--lumo-border-radius-l);
+    background-color: var(--lumo-contrast-5pct);
+    font-weight: bold;
+}
+
+/* Compact row view */
+.dashboard-compact {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lumo-space-m);
+    padding: var(--lumo-space-s);
+}
+
+.dashboard-overview .ov-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.dashboard-overview .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.dashboard-overview .dot.printing {
+    background-color: var(--lumo-primary-color);
+}
+
+.dashboard-overview .dot.available {
+    background-color: var(--lumo-success-color);
+}
+
+.dashboard-overview .dot.offline {
+    background-color: var(--lumo-contrast-40pct);
+}
+
+.dashboard-overview .dot.error {
+    background-color: var(--lumo-error-color);
+}
+
+/* Open marketplace order chips (Etsy / eBay) - amber to stand out as "action needed" */
+.dashboard-overview .dot.orders {
+    background-color: var(--lumo-warning-color, #e8a33d);
+}
+
+.dashboard-overview .ov-error {
+    color: var(--lumo-error-text-color);
+}
+
+.dashboard-overview .next {
+    color: var(--lumo-success-text-color);
+}
+
+/* Clamp card spans to the available column count per breakpoint (cards only - never the overview bar) */
+@media screen and (max-width: 819px) {
+    .dashboard-view > .dashboard-printer,
+    .camera-view > .camera-card {
+        grid-column: span 1 !important;
+        resize: none;
+    }
+}
+@media screen and (min-width: 820px) and (max-width: 1219px) {
+    .dashboard-view > .bspan-3,
+    .dashboard-view > .bspan-4,
+    .dashboard-view > .bspan-5,
+    .dashboard-view > .bspan-6,
+    .camera-view > .bspan-3,
+    .camera-view > .bspan-4,
+    .camera-view > .bspan-5,
+    .camera-view > .bspan-6 {
+        grid-column: span 2;
+    }
+}
+@media screen and (min-width: 1220px) and (max-width: 1619px) {
+    .dashboard-view > .bspan-4,
+    .dashboard-view > .bspan-5,
+    .dashboard-view > .bspan-6,
+    .camera-view > .bspan-4,
+    .camera-view > .bspan-5,
+    .camera-view > .bspan-6 {
+        grid-column: span 3;
+    }
+}
+@media screen and (min-width: 1620px) and (max-width: 2019px) {
+    .dashboard-view > .bspan-5,
+    .dashboard-view > .bspan-6,
+    .camera-view > .bspan-5,
+    .camera-view > .bspan-6 {
+        grid-column: span 4;
+    }
+}
+@media screen and (min-width: 2020px) and (max-width: 2419px) {
+    .dashboard-view > .bspan-6,
+    .camera-view > .bspan-6 {
+        grid-column: span 5;
+    }
+}
+
+.dashboard-printer {
+  display: flex;
+  flex-direction: column;
+}
+
+.dashboard-printer .name {
+    width: 100%;
+    font-size: 2em;
+    text-align: center;
+    padding-bottom: 10px;
+}
+
+.dashboard-printer .name div {
+    font-weight: bold;
+    display: flex;
+    width: 100%;
+    justify-content: center;
+    position: relative;
+}
+
+/* Info button + alert badges: absolutely positioned so they don't consume flex width -
+   keeps the printer name truly centered on the card instead of offset by half their width. */
+.dashboard-printer .name .name-controls {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    width: auto;
+}
+
+.dashboard-printer .name vaadin-button {
+    margin: 0.1rem;
+}
+
+.dashboard-printer .image {
+    flex-direction: column;
+    flex-grow: 1;
+    display: flex;
+    width: 100%;
+    min-height: 371px;
+    justify-content: center;
+    align-items: center;
+    background-color: var(--lumo-base-color);
+    box-shadow: var(--lumo-box-shadow-s);
+    border-radius: var(--lumo-border-radius-l);
+}
+
+.dashboard-printer .image img {
+    min-width: 0;
+    flex-grow: 1;
+    height: 95%;
+    width: 95%;
+    max-height: 720px;
+    max-width: 1280px;
+    object-fit: contain;
+    margin: 10px;
+}
+
+.dashboard-printer .image iframe {
+    flex-grow: 1;
+    width: 95%;
+    max-height: 720px;
+    max-width: 1280px;
+    object-fit: contain;
+    margin: 10px;
+    border: 0px;
+}
+
+/* Direct WebRTC video container — matches the old iframe sizing */
+.dashboard-printer .image .live-view {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+    width: 95%;
+    max-height: 720px;
+    max-width: 1280px;
+    margin: 10px;
+}
+
+.dashboard-printer .image .live-view video {
+    flex-grow: 1;
+    width: 100%;
+    height: 100%;
+    display: block;
+    background: #000;
+}
+
+.dashboard-printer .imagestatus {
+    display: flex;
+    width: 90%;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    justify-content: space-evenly;
+    margin-bottom: 10px;
+}
+
+.dashboard-printer .status {
+    width: 100%;
+    flex-wrap: wrap;
+}
+
+.dashboard-printer .badge {
+    display: flex;
+    flex-direction: column;
+
+    font-weight: bolder;
+    align-items: center;
+    min-width: 50px;
+    padding: var(--lumo-space-s);
+    margin: var(--lumo-space-s);
+    flex-grow: 1;
+    flex-basis: 0;
+    background-color: var(--lumo-base-color);
+    box-shadow: var(--lumo-box-shadow-s);
+    border-radius: var(--lumo-border-radius-l);
+}
+
+.dashboard-printer .filaments {
+    width: 100%;
+    flex: 2;
+    display: flex;
+    flex-direction: column;
+}
+
+/* H2D dual-nozzle slots side-by-side */
+.dashboard-printer .filaments .vir-slots-row {
+    display: flex;
+    flex-direction: row;
+    gap: 4px;
+    width: 100%;
+}
+
+.dashboard-printer .filaments .vir-slots-row .ams {
+    flex: 1;
+    min-width: 0;
+}
+
+.dashboard-printer .ams {
+    /*width: 100%;*/
+    flex: 1;
+}
+
+.dashboard-printer .amsheader {
+    width: 100%;
+    height: 30px;
+    display: flex;
+    flex-wrap: wrap;
+}
+
+.dashboard-printer .amsheader span {
+    flex-grow: 1;
+}
+
+.dashboard-printer .amsheader span.filler {
+    flex-grow: 10;
+}
+
+.dashboard-printer .amsheader img {
+    flex-grow: 1;
+    max-height: 30px;
+}
+
+.dashboard-printer .amstray {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+}
+
+.dashboard-printer .amstray .filament {
+    display: flex;
+    flex-direction: column;
+    font-weight: bolder;
+    align-items: center;
+    padding: var(--lumo-space-s);
+    margin: var(--lumo-space-s);
+    flex-grow: 1;
+    background-color: var(--lumo-base-color);
+    box-shadow: var(--lumo-box-shadow-s);
+    border-radius: var(--lumo-border-radius-l);
+}
+
+.dashboard-printer .amstray .active {
+    --lumo-utility-border-color: var(--lumo-success-color);
+    border: 2px var(--lumo-utility-border-style, solid) var(--lumo-utility-border-color, var(--lumo-contrast-10pct));
+    animation: ams-active-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes ams-active-pulse {
+    0%, 100% { box-shadow: 0 0 0 2px rgba(37, 180, 108, 0.35), var(--lumo-box-shadow-s); }
+    50% { box-shadow: 0 0 0 6px rgba(37, 180, 108, 0.15), var(--lumo-box-shadow-s); }
+}
+
+.dashboard-printer .amstray .filament .color {
+    width: 50px;
+    min-height: 50px;
+    border: 1px solid;
+    box-shadow: var(--lumo-box-shadow-s);
+    border-radius: var(--lumo-border-radius-l);
+}
+
+.dashboard-printer .progress {
+    width: 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+}
+
+.dashboard-printer .progress > span {
+    overflow-wrap: anywhere;
+}
+
+.dashboard-printer vaadin-progress-bar {
+    height: 5px;
+}
+
+.printer-view {
+    flex-wrap: wrap;
+    gap: var(--lumo-space-m);
+    padding: var(--lumo-space-s);
+}
+
+.printer-view .content {
+    width: 100%;
+}
+
+.dashboard-printer .image .controlsbox {
+    display: flex;
+    width: 100%;
+    justify-content: center;
+    align-items: center;
+    gap: var(--lumo-space-m);
+}
+
+.controlsbox iframe {
+    height: 60vh;
+}
+
+.controlsbox .controls {
+    margin-top: auto;
+    margin-bottom: auto;
+    margin-right: 10px;
+}
+
+.controlsbox .controlheader {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.controlsbox .controlbody {
+    display: flex;
+}
+
+@media screen and (max-width: 700px) {
+    .controlsbox .controls {
+        margin-right: 0;
+    }
+    .controlsbox .controlbody .controlz {
+        width: 92px;
+    }
+    .controlsbox .controlheader {
+        font-size: var(--lumo-font-size-xs);
+    }
+    .controlsbox .controlbody vaadin-button {
+        min-width: 0;
+        width: 34px;
+        padding: 0;
+    }
+}
+
+.controlxy {
+    margin-top: auto;
+    margin-bottom: auto;
+}
+
+.controlxy div.updown {
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+}
+
+.controlxy div.leftright {
+    display: flex;
+}
+
+.controlxy vaadin-button,
+.controlz vaadin-button,
+.extruder vaadin-button {
+    margin: 0.1rem;
+}
+
+.controlz {
+    margin-top: auto;
+    margin-bottom: auto;
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+    width: 150px;
+}
+
+.extruder {
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+}
+
+.extruder .spacer {
+    flex-grow: 1;
+}
+
+.filament-view .presets {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+.filament-view .presets .preset {
+    width: 30px;
+    height: 30px;
+    padding: var(--lumo-space-s);
+    margin: var(--lumo-space-s);
+    box-shadow: var(--lumo-box-shadow-s);
+    border-radius: var(--lumo-border-radius-l);
+}
+
+/* SD card toolbar: wrap controls instead of overflowing horizontally */
+.sdcard-view .toolbar {
+    flex-wrap: wrap;
+    height: auto;
+}
+
+.sdcard-view .toolbar vaadin-text-field,
+.sdcard-view .toolbar vaadin-combo-box {
+    min-width: 0;
+}
+
+.batchprint-view,
+.sdcard-view {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lumo-space-m);
+    padding: var(--lumo-space-m);
+    align-items: flex-start;
+    box-sizing: border-box;
+    height: 100%;
+}
+
+.batchprint-view .filaments {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.batchprint-view .library {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--lumo-space-s);
+}
+
+.batchprint-view-menu vaadin-context-menu-list-box::part(items) {
+    display: flex;
+}
+
+.batchprint-view-menu vaadin-context-menu-item {
+    padding: 0px;
+}
+
+.batchprint-view-menu vaadin-context-menu-item::part(checkmark) {
+    display: none;
+}
+
+.batchprint-view .filaments .filament.contrast,
+.batchprint-view .mapping .filament.contrast,
+.batchprint-view-menu .filament.contrast {
+    color: white;
+}
+
+.batchprint-view .filaments .filament,
+.batchprint-view-menu .filament {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--lumo-space-s);
+    margin: var(--lumo-space-s);
+    box-shadow: var(--lumo-box-shadow-s);
+    border-radius: var(--lumo-border-radius-l);
+}
+
+.batchprint-view .filament .filament,
+.batchprint-view .mapping .filament,
+.batchprint-view-menu .filament {
+    color: black;
+}
+
+.batchprint-view .mapping .filament {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: var(--lumo-space-s);
+    margin: var(--lumo-space-s);
+    box-shadow: var(--lumo-box-shadow-s);
+    border-radius: var(--lumo-border-radius-l);
+}
+
+.batchprint-view .mapping .filamenttop,
+.batchprint-view-menu .filamenttop {
+    justify-content: center;
+    padding-bottom: 0px;
+    margin-bottom: 0px;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.batchprint-view .mapping .filamentbottom,
+.batchprint-view-menu .filamentbottom {
+    justify-content: center;
+    padding-top: 0px;
+    margin-top: 0px;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+}
+
+.batchprint-view .mapping {
+    display: flex;
+    flex-direction: column;
+}
+
+.batchprint-view vaadin-grid-sorter {
+    width: 100%;
+}
+
+.batchprint-view .header {
+    width: 100%;
+    display: flex;
+    align-items: center;
+
+    gap: var(--lumo-space-l);
+}
+
+.batchprint-view .header .actions {
+    display: flex;
+    flex-direction: column;
+}
+
+.batchprint-view .actions .detail,
+.batchprint-view .actions .options,
+.batchprint-view .actions .buttons {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    gap: var(--lumo-space-l);
+}
+
+.batchprint-view .buttons vaadin-button {
+    flex-grow: 1;
+    flex-basis: 0;
+}
+
+.batchprint-view .header img {
+    background-color: var(--lumo-base-color);
+    box-shadow: var(--lumo-box-shadow-s);
+    border-radius: var(--lumo-border-radius-l);
+}
+
+.batchprint-view .header img.small {
+    max-height: 256px;
+    max-height: 256px;
+}
+
+.batchprint-view .filamentmapping {
+    display: flex;
+    flex-direction: row;
+    align-content: center;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+/* AI check animated dot — pulsing circle in the name bar while a check is in progress.
+   Using a <span> so the .name div { width:100% } rule does not apply. */
+@keyframes ai-pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.35; transform: scale(0.65); }
+}
+
+.dashboard-printer .name .ai-check-dot {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background-color: var(--lumo-primary-color);
+    animation: ai-pulse 1.2s ease-in-out infinite;
+    margin-left: 8px;
+    flex-shrink: 0;
+    align-self: center;
+    vertical-align: middle;
+}
+
+/* AI status chip — small pill below the printer name showing last check result + time */
+.dashboard-printer .ai-status {
+    width: 100%;
+    box-sizing: border-box;
+    text-align: center;
+    padding: 0 var(--lumo-space-s) var(--lumo-space-xs);
+    margin-top: calc(-1 * var(--lumo-space-s));
+}
+
+.dashboard-printer .ai-status-chip {
+    display: inline-block;
+    font-size: var(--lumo-font-size-xs);
+    padding: 2px 10px;
+    border-radius: 10px;
+    font-weight: 500;
+}
+
+.dashboard-printer .ai-status-ok {
+    background-color: var(--lumo-success-color-10pct);
+    color: var(--lumo-success-text-color);
+}
+
+.dashboard-printer .ai-status-warn {
+    background-color: #fff3cd;
+    color: #856404;
+}
+
+.dashboard-printer .ai-status-fail {
+    background-color: var(--lumo-error-color-10pct);
+    color: var(--lumo-error-text-color);
+}
+
+/* Print Again button at the bottom of a printer card */
+.dashboard-printer vaadin-button.print-again {
+    width: 100%;
+    margin-top: var(--lumo-space-s);
+    cursor: pointer;
+}
+
+/* Dashboard card rearrange & resize (width snaps to grid columns on release) */
+.dashboard-view > .dashboard-printer {
+    resize: horizontal;
+    overflow: hidden;
+}
+
+.dashboard-view .dashboard-printer .name {
+    cursor: grab;
+}
+
+.dashboard-view .dashboard-printer img {
+    -webkit-user-drag: none;
+    user-select: none;
+}
+
+.dashboard-view .dashboard-printer.drag-over {
+    outline: 2px dashed var(--lumo-primary-color);
+    outline-offset: -2px;
+}
+
+/* Camera wall */
+.camera-view {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--bambu-card-min, 380px)), 1fr));
+    gap: var(--lumo-space-m);
+    padding: var(--lumo-space-s);
+    align-items: start;
+    box-sizing: border-box;
+}
+
+/* Fixed-grid mode: fill the entire page with N×M cells */
+.camera-view.camera-view--grid {
+    grid-template-columns: repeat(var(--cam-cols, 2), 1fr);
+    grid-template-rows: repeat(var(--cam-rows, 2), 1fr);
+    /* height is set inline by JS to 100vh - navbar height */
+    overflow: hidden;
+    align-items: stretch;
+    gap: 4px;
+    padding: 4px;
+}
+
+.camera-view.camera-view--grid .camera-card {
+    aspect-ratio: unset !important;
+    min-height: unset !important;
+    height: 100%;
+    resize: none !important;
+}
+
+.camera-view > * {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    grid-column: span 1;
+}
+
+.camera-view .camera-card {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--lumo-border-radius-l);
+    background-color: #000;
+    aspect-ratio: 16 / 10;
+    min-height: 200px;
+    resize: horizontal;
+}
+
+.camera-card img,
+.camera-card .live-view {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    border: 0;
+}
+
+.camera-card .overlay-top {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 14px;
+    background: rgba(0, 0, 0, 0.55);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    color: #fff;
+    font-weight: bold;
+}
+
+.camera-card .camera-name {
+    font-size: 1.3em;
+    cursor: pointer;
+}
+
+.camera-card .overlay-bottom {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 14px;
+    background: rgba(0, 0, 0, 0.55);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    color: #fff;
+}
+
+.camera-card .overlay-bottom vaadin-progress-bar {
+    height: 4px;
+    margin: 0;
+}
+
+.camera-card .camera-info {
+    display: flex;
+    justify-content: space-between;
+    font-weight: bold;
+}
+
+.camera-card .camera-error {
+    color: var(--lumo-error-text-color, #ff6b6b);
+    font-weight: bold;
+}
+
+/* Fullscreen camera */
+.camera-view .camera-card {
+    cursor: zoom-in;
+}
+
+.camera-card:fullscreen {
+    aspect-ratio: auto;
+    border-radius: 0;
+}
+
+.dashboard-printer .image img {
+    cursor: zoom-in;
+}
+
+img:fullscreen {
+    object-fit: contain;
+    background-color: #000;
+}
+
+/* Login view — remember-me row sits flush below the LoginForm web component */
+.login-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.login-remember-me {
+    width: 100%;
+    padding: var(--lumo-space-s) var(--lumo-space-m);
+    box-sizing: border-box;
+}
+
+/* AI Settings view */
+.ai-settings-view {
+    max-width: 900px;
+    gap: var(--lumo-space-l);
+}
+
+/* The revamped AI Settings page (snapshots, history grid, prompt editors) needs the full viewport -
+   the 900px cap above stays for the simpler pages that share .ai-settings-view (orders, print queue). */
+.ai-settings-wide {
+    max-width: none;
+}
+
+/* Automation overview: responsive grid of stage cards */
+.automation-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+    gap: var(--lumo-space-l);
+    width: 100%;
+    align-items: start;
+}
+
+.automation-grid .automation-full {
+    grid-column: 1 / -1;
+}
+
+.automation-grid .ai-settings-section {
+    height: 100%;
+    box-sizing: border-box;
+}
+
+/* Roomier, larger content rows inside the stage cards */
+.automation-line {
+    padding: 4px 0;
+    font-size: 1.05em;
+    line-height: 1.6;
+}
+
+/* The big pipeline toggle buttons (auto-queue is the headline control) */
+.automation-toggle {
+    font-size: 1.1em;
+    font-weight: 600;
+    padding: 0.4em 1.2em;
+    cursor: pointer;
+}
+
+@media screen and (max-width: 700px) {
+    vaadin-button.automation-toggle {
+        font-size: var(--lumo-font-size-s);
+        padding: 0 0.8em;
+        height: 40px;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+}
+
+.ai-settings-section {
+    padding: var(--lumo-space-m);
+    background-color: var(--lumo-contrast-5pct);
+    border-radius: var(--lumo-border-radius-l);
+    width: 100%;
+    box-sizing: border-box;
+}
+
+/* Etsy Sales Orders */
+.etsy-orders-content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lumo-space-m);
+    width: 100%;
+}
+
+.etsy-transaction-row {
+    margin-top: var(--lumo-space-s);
+    padding-top: var(--lumo-space-s);
+    border-top: 1px solid var(--lumo-contrast-10pct);
+}
+
+.mapping-parts-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lumo-space-s);
+    margin-top: var(--lumo-space-s);
+}
+
+.mapping-parts-rows {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lumo-space-xs);
+}
+
+.mapping-part-row {
+    flex-wrap: wrap;
+    background-color: var(--lumo-contrast-5pct);
+    border-radius: var(--lumo-border-radius-m);
+    padding: var(--lumo-space-xs) var(--lumo-space-s);
+}
+
+.mapping-printer-select {
+    flex-wrap: wrap;
+}
+
+/* Print history */
+.history-view .history-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--lumo-space-s);
+}
+
+.history-view .history-badge {
+    padding: var(--lumo-space-s) var(--lumo-space-m);
+    background-color: var(--lumo-contrast-5pct);
+    border-radius: var(--lumo-border-radius-l);
+    font-weight: bold;
+}
+
+/* History charts */
+.history-charts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--lumo-space-m);
+}
+
+.history-charts .chart {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lumo-space-s);
+    padding: var(--lumo-space-s) var(--lumo-space-m);
+    background-color: var(--lumo-contrast-5pct);
+    border-radius: var(--lumo-border-radius-l);
+    min-width: 280px;
+}
+
+.history-charts .chart-title {
+    font-weight: bold;
+    color: var(--lumo-secondary-text-color);
+}
+
+.history-charts .chart-cols {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    height: 100px;
+}
+
+.history-charts .chart-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+    height: 100%;
+}
+
+.history-charts .chart-bar {
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: flex-start;
+    width: 16px;
+}
+
+.history-charts .chart-ok {
+    background-color: var(--lumo-success-color);
+    border-radius: 2px 2px 0 0;
+}
+
+.history-charts .chart-fail {
+    background-color: var(--lumo-error-color);
+    border-radius: 2px 2px 0 0;
+}
+
+.history-charts .chart-label {
+    font-size: var(--lumo-font-size-xs);
+    color: var(--lumo-tertiary-text-color);
+}
+
+.history-charts .util-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 320px;
+}
+
+.history-charts .util-row {
+    display: flex;
+    align-items: center;
+    gap: var(--lumo-space-s);
+}
+
+.history-charts .util-name {
+    width: 90px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.history-charts .util-track {
+    flex-grow: 1;
+    height: 10px;
+    background-color: var(--lumo-contrast-10pct);
+    border-radius: 5px;
+    overflow: hidden;
+}
+
+.history-charts .util-fill {
+    height: 100%;
+    background-color: var(--lumo-primary-color);
+    border-radius: 5px;
+}
+
+/* ── Automation overview: KPI strip ─────────────────────────────────────── */
+.automation-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: var(--lumo-space-m);
+    margin-top: var(--lumo-space-m);
+}
+
+.automation-kpi {
+    background-color: var(--lumo-contrast-5pct);
+    border-radius: var(--lumo-border-radius-l);
+    padding: 10px 14px;
+}
+
+.automation-kpi .kpi-label {
+    font-size: var(--lumo-font-size-s);
+    color: var(--lumo-secondary-text-color);
+}
+
+.automation-kpi .kpi-value {
+    font-size: 1.9em;
+    font-weight: 500;
+    line-height: 1.3;
+}
+
+.automation-kpi .kpi-sub {
+    font-size: var(--lumo-font-size-s);
+    color: var(--lumo-tertiary-text-color);
+    font-weight: 400;
+}
+
+/* ── Automation overview: printer table ─────────────────────────────────── */
+.printer-table {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
+.pt-head,
+.pt-row {
+    display: grid;
+    grid-template-columns: 92px 140px minmax(0, 2fr) 165px 130px 90px 120px 125px 105px;
+    gap: var(--lumo-space-s);
+    align-items: center;
+}
+
+/* Live camera tile. Click (not hover) to enlarge - a dashboard you leave open shouldn't fire previews
+   every time the pointer crosses the table. */
+.pt-cam img,
+.pt-cam .pt-cam-none {
+    width: 84px;
+    height: 48px;
+    border-radius: 4px;
+    display: block;
+    object-fit: cover;
+    cursor: pointer;
+}
+
+.pt-cam img {
+    border: 1px solid var(--lumo-contrast-20pct);
+}
+
+.pt-cam img:hover {
+    border-color: var(--lumo-primary-color);
+}
+
+.pt-cam .pt-cam-none {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px dashed var(--lumo-contrast-20pct);
+    font-size: var(--lumo-font-size-xxs, 0.7rem);
+    color: var(--lumo-tertiary-text-color);
+    text-align: center;
+}
+
+.pt-row a.pt-name {
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--lumo-body-text-color);
+}
+
+.pt-row a.pt-name:hover {
+    text-decoration: underline;
+    color: var(--lumo-primary-text-color);
+}
+
+.pt-head {
+    font-size: var(--lumo-font-size-xs);
+    color: var(--lumo-tertiary-text-color);
+    padding-bottom: 6px;
+}
+
+.pt-row {
+    padding: 10px 0;
+    border-top: 1px solid var(--lumo-contrast-10pct);
+    cursor: pointer;
+}
+
+.pt-row:hover {
+    background-color: var(--lumo-contrast-5pct);
+}
+
+.pt-row .pt-name {
+    font-weight: 600;
+}
+
+.pt-ellipsis {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.pt-bar {
+    background-color: var(--lumo-contrast-10pct);
+    border-radius: 3px;
+    height: 6px;
+    width: 100%;
+    overflow: hidden;
+}
+
+.pt-bar > span {
+    display: block;
+    height: 6px;
+    border-radius: 3px;
+    background-color: var(--lumo-success-color);
+}
+
+/* Secondary line under a cell's main value.
+   display:block is load-bearing, not cosmetic: this is rendered as a <span>, and after another inline
+   element (the AI verdict) an inline sub-line simply continues the same line - "- stalebed check unreliable" -
+   and its margin-top is ignored, because vertical margins do nothing on inline boxes. It only looked right in
+   the progress cell because the bar above it happens to be a <div>. */
+.pt-sub {
+    display: block;
+    font-size: var(--lumo-font-size-xs);
+    color: var(--lumo-tertiary-text-color);
+    margin-top: 3px;
+    line-height: 1.3;
+}
+
+.pt-detail {
+    border-top: 1px solid var(--lumo-contrast-10pct);
+    padding: var(--lumo-space-s) 0 var(--lumo-space-m);
+}
+
+.pt-detail-inner {
+    background-color: var(--lumo-contrast-5pct);
+    border-radius: var(--lumo-border-radius-m);
+    padding: var(--lumo-space-s) var(--lumo-space-m);
+}
+
+.pt-qrow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--lumo-space-s);
+    padding: 4px 0;
+}
+
+.pt-opts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--lumo-space-l);
+    margin-top: var(--lumo-space-s);
+    padding-top: var(--lumo-space-s);
+    border-top: 1px solid var(--lumo-contrast-10pct);
+}
+
+@media screen and (max-width: 1100px) {
+    .pt-head {
+        display: none;
+    }
+
+    .pt-row {
+        grid-template-columns: 92px 1fr;
+        row-gap: 4px;
+    }
+}
+
+/* ── Batch print: project contents ──────────────────────────────────────── */
+.batchprint-view .project-files {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: var(--lumo-space-s);
+}
+
+.batchprint-view .project-file {
+    display: flex;
+    align-items: center;
+    gap: var(--lumo-space-xs);
+}
+
+.batchprint-view .project-file vaadin-button:first-child {
+    justify-content: flex-start;
+    flex-grow: 1;
+    min-width: 0;
+}
+
+/* ── Automation overview: bottom strip + order rows ─────────────────────── */
+.automation-bottom {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    gap: var(--lumo-space-l);
+    width: 100%;
+    align-items: start;
+}
+
+@media screen and (max-width: 900px) {
+    .automation-bottom {
+        grid-template-columns: 1fr;
+    }
+}
+
+.order-line {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--lumo-space-m);
+    padding: 6px 0;
+    border-bottom: 1px solid var(--lumo-contrast-10pct);
+}
+
+.order-line:last-of-type {
+    border-bottom: none;
+}
+
+.order-line-main {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.order-line-main > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.order-line-sub {
+    font-size: var(--lumo-font-size-xs);
+    color: var(--lumo-tertiary-text-color);
+}
+
+.order-line-status {
+    white-space: nowrap;
+    font-size: var(--lumo-font-size-s);
+}
+
+
+/* ── Automation overview: printer health + filament ─────────────────────── */
+.pt-error {
+    grid-column: 1 / -1;
+    background-color: var(--lumo-error-color-10pct);
+    border-left: 3px solid var(--lumo-error-color);
+    padding: 6px 10px;
+    margin: 0 0 4px;
+    font-size: var(--lumo-font-size-s);
+    color: var(--lumo-error-text-color);
+}
+
+.pt-filament {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-width: 0;
+}
+
+/* One chip, used by both the Automation printer table (.pt-) and the AI Settings tables (.bp-).
+   These were two near-identical rules that had already drifted a pixel of padding apart. */
+.pt-chip,
+.bp-chip {
+    font-size: var(--lumo-font-size-xs);
+    padding: 2px 9px;
+    border-radius: 10px;
+    border: 1px solid var(--lumo-contrast-20pct);
+    color: var(--lumo-secondary-text-color);
+    white-space: nowrap;
+}
+
+.pt-chip-active,
+.bp-chip-ok {
+    border-color: var(--lumo-success-color);
+    color: var(--lumo-success-text-color);
+}
+
+/* ==========================================================================
+   AI Settings - bed protection table, safety layers, bed cards
+   Added with the 2026-08-01 readability pass. The page held every number
+   needed to spot an occupied-bed dispatch, but presented a mid-range reading
+   the same way as a good one; these styles exist to make the verdict, not
+   the raw figure, the thing you see first.
+   ========================================================================== */
+
+.bed-protect {
+    margin-bottom: 18px;
+}
+
+.bed-protect h4 {
+    margin-bottom: 2px;
+}
+
+.bed-protect-sub {
+    display: block;
+    color: var(--lumo-secondary-text-color);
+    font-size: var(--lumo-font-size-s);
+    margin-bottom: 10px;
+}
+
+.bp-head,
+.bp-row {
+    display: grid;
+    grid-template-columns: 1.1fr 1.3fr 1.6fr 1.3fr 3.4fr;
+    gap: 10px;
+    align-items: center;
+    padding: 9px 4px;
+}
+
+.bp-head {
+    font-size: var(--lumo-font-size-xs);
+    color: var(--lumo-tertiary-text-color);
+    padding-bottom: 4px;
+}
+
+.bp-row {
+    border-top: 1px solid var(--lumo-contrast-10pct);
+    font-size: var(--lumo-font-size-s);
+}
+
+.bp-name {
+    font-weight: 500;
+}
+
+.bp-num {
+    font-size: var(--lumo-font-size-l);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
+.bp-ok { color: var(--lumo-success-text-color); }
+.bp-warn { color: var(--lumo-warning-text-color, #e8a33d); }
+.bp-err { color: var(--lumo-error-text-color); }
+.bp-mut { color: var(--lumo-tertiary-text-color); }
+
+.bp-chip-warn {
+    border-color: var(--lumo-warning-color, #8a6520);
+    color: var(--lumo-warning-text-color, #e8a33d);
+}
+
+.bp-chip-err {
+    border-color: var(--lumo-error-color);
+    color: var(--lumo-error-text-color);
+}
+
+/* ---- safety layers: one row per thing standing between a job and a print ---- */
+
+.ai-layer {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 11px 2px;
+    border-top: 1px solid var(--lumo-contrast-10pct);
+}
+
+.ai-layer:first-of-type {
+    border-top: none;
+}
+
+.ai-layer-sw {
+    flex: 0 0 auto;
+    min-width: 0;
+}
+
+.ai-layer-txt {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.ai-layer-ttl {
+    display: block;
+    font-size: var(--lumo-font-size-s);
+}
+
+.ai-layer-desc {
+    display: block;
+    color: var(--lumo-tertiary-text-color);
+    font-size: var(--lumo-font-size-xs);
+    margin-top: 2px;
+    line-height: 1.45;
+}
+
+/* Amber note for a layer that is off ON PURPOSE - an unchecked box cannot say why. */
+.ai-layer-flag {
+    display: inline-block;
+    font-size: var(--lumo-font-size-xs);
+    padding: 1px 8px;
+    border-radius: 10px;
+    border: 1px solid var(--lumo-warning-color, #8a6520);
+    color: var(--lumo-warning-text-color, #e8a33d);
+    margin-left: 2px;
+}
+
+.ai-layer-val {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--lumo-secondary-text-color);
+    font-size: var(--lumo-font-size-s);
+    white-space: nowrap;
+}
+
+.bed-crop {
+    margin-top: 14px;
+    padding-top: 10px;
+    border-top: 1px solid var(--lumo-contrast-10pct);
+}
+
+.bed-crop h4 {
+    margin-bottom: 2px;
+}
+
+/* ---- per-printer bed cards ---- */
+
+.bed-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.bed-card-big {
+    display: block;
+    font-size: 22px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+}
+
+.bed-card-sub {
+    display: block;
+    font-size: var(--lumo-font-size-xs);
+    color: var(--lumo-tertiary-text-color);
+    line-height: 1.45;
+    margin-top: 4px;
+}
+
+.bed-card-diag {
+    margin-top: 8px;
+}
+
+.bed-card-diag::part(summary) {
+    font-size: var(--lumo-font-size-xs);
+    color: var(--lumo-tertiary-text-color);
+}
+
+@media (max-width: 900px) {
+    .bp-head {
+        display: none;
+    }
+    .bp-row {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+/* Ollama connection reduced to one line - it's reference material that only changes on restart. */
+.ai-conn-line {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+}
+
+/* ── Automation overview: phone layout for the printer table ────────────────
+   The >=1101px layout is a 9-column grid. The existing <=1100px rule collapses
+   it to "92px 1fr", which pairs cells two-per-line in DOM order - readable on a
+   tablet, but on a phone the pairs are cramped and, because .pt-head is hidden,
+   a column of bare "-", "2 queued" and a tick has nothing saying what any of it
+   is. Below 700px each row becomes a stacked card instead, one field per line,
+   each labelled from the data-label the row stamps on every cell.
+   ------------------------------------------------------------------------- */
+@media screen and (max-width: 700px) {
+    .printer-table {
+        /* Already a column flex container; rows stop reading as table rows here, so space them as cards. */
+        gap: var(--lumo-space-s);
+    }
+
+    .pt-row {
+        grid-template-columns: 1fr;
+        row-gap: 5px;
+        padding: 12px 0 14px;
+    }
+
+    .pt-row > * {
+        display: flex;
+        align-items: baseline;
+        gap: var(--lumo-space-s);
+        min-width: 0;
+    }
+
+    .pt-row > *[data-label]:not([data-label=""]):not([data-label="Printer"]):not([data-label="View"])::before {
+        content: attr(data-label);
+        flex: 0 0 86px;
+        color: var(--lumo-tertiary-text-color);
+        font-size: var(--lumo-font-size-xs);
+        line-height: 1.5;
+    }
+
+    /* The printer name is the card's heading, not a labelled field - pull it to
+       the top and drop its label. The camera thumbnail follows it. */
+    .pt-row > *[data-label="Printer"] {
+        order: -2;
+        font-weight: 500;
+        font-size: var(--lumo-font-size-m);
+    }
+
+    .pt-row > *[data-label="View"] {
+        order: -1;
+    }
+
+    /* The progress cell holds the bar and its "21% - 912m left" line as SIBLINGS. As a flex row that puts
+       them beside each other and the text wraps mid-value. Grid instead: label in column 1, and both the bar
+       and its text land in column 2 on their own rows, which is the stacking the desktop layout has. */
+    .pt-row > *[data-label="Progress"] {
+        display: grid;
+        grid-template-columns: 86px minmax(0, 1fr);
+        column-gap: var(--lumo-space-s);
+        row-gap: 4px;
+        align-items: center;
+    }
+
+    .pt-row > *[data-label="Progress"] > * {
+        grid-column: 2;
+    }
+
+    .pt-row > *[data-label="Progress"] .pt-sub {
+        margin-top: 0;
+        white-space: nowrap;
+    }
+
+    /* Filament chips wrap rather than pushing the row wider than the screen. */
+    .pt-row > *[data-label="Filament"] {
+        flex-wrap: wrap;
+    }
+
+    /* Start next is a real target on a phone, and shouldn't sit under a label. */
+    .pt-row > *[data-label=""] vaadin-button {
+        width: 100%;
+    }
+
+    .pt-error {
+        margin-top: 6px;
+    }
+}
+
+/* Order title links straight to the order on Etsy/eBay - the reason you open this card is usually to go
+   print the label. Styled as a link only on hover so the card stays calm to read at a glance. */
+.order-line-link {
+    color: inherit;
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.order-line-link:hover,
+.order-line-link:focus-visible {
+    color: var(--lumo-primary-text-color);
+    text-decoration: underline;
+}
+
+/* Dispatch pool, merged into the top controls block underneath the live timer strip. A sub-block of that
+   card rather than a card of its own - a rule above it does the separating that a border used to. */
+.automation-timerslot:empty {
+    display: none;
+}
+
+.automation-pool {
+    margin-top: var(--lumo-space-m);
+    padding-top: var(--lumo-space-m);
+    border-top: 1px solid var(--lumo-contrast-10pct);
+}
+
+.automation-pool h4 {
+    margin-top: 0;
+}
+
+/* ── Horizontal overflow on narrow screens ──────────────────────────────────
+   Fixing the TRACK minimum (minmax(min(100%, …), 1fr)) is only half of it: a
+   grid or flex ITEM defaults to min-width:auto, i.e. it refuses to shrink below
+   its min-content width. One nowrap child - an order status, a long title - then
+   pushes the item past its track and the whole page scrolls sideways. These
+   containers hold text that is allowed to ellipsise, so their items may shrink.
+   ------------------------------------------------------------------------- */
+.automation-grid > *,
+.automation-bottom > *,
+.automation-full > * {
+    min-width: 0;
+}
+
+/* The order title is an <a> now, so the older ".order-line-main > span:first-child"
+   ellipsis rule no longer matches it. Blockify it inside the column flex so
+   overflow/ellipsis actually apply rather than the link forcing the row wide. */
+.order-line-main > * {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+}
+
+/* A long buyer name or order number should wrap, never widen the card. */
+.order-line-sub {
+    overflow-wrap: anywhere;
+}
+
+/* =========================================================================
+   Overview - the wall display. Read from across the room, left on for months.
+
+   Everything scales off --wall-u, one number tied to viewport width. Making the
+   whole board readable from further away is a single edit, not forty; and on a
+   4K panel the layout grows with the screen instead of stranding 11px text in
+   the middle of it.
+
+   The rule the whole file follows: colour only ever means "something is wrong".
+   Nothing here is tinted for decoration, so a glance from three metres is a
+   binary question - is there colour, or isn't there.
+   ========================================================================= */
+.wall-view {
+    /* One unit for the whole board. Width-derived on a 16:9 screen (where 1vw and 1.78vh are the same thing),
+       but capped by the height so an ultrawide doesn't get text sized for a screen twice as tall as it is,
+       and a portrait panel doesn't get text sized for a screen twice as wide. */
+    --wall-u: min(1vw, 1.78vh);
+    width: 100%;
+    height: 100%;
+    /* Containing block for the exit toggle. Without it that button positions itself against whatever ancestor
+       happens to be positioned - in an AppLayout, somewhere off in the app's own chrome. */
+    position: relative;
+    /* The burn-in walk and the overnight dim are both applied to THIS element - it is the one the view's
+       executeJs runs against, and it survives every rebuild. Putting the transition on the inner .wall instead
+       would leave the transform jumping between positions with nothing to ease it. */
+    transition: transform 4s linear, opacity 2s linear;
+}
+
+/* Dimmed rather than blanked overnight: the farm still runs at 3am and a red banner should be readable from
+   the doorway - it just shouldn't light the room. */
+.wall-view.wall-night {
+    opacity: 0.32;
+}
+
+/* Second layout (2026-10-05): the cameras are the page. One status line, then a stage that is all camera
+   grid, with a "needs you" rail beside it (below it on a portrait screen, gone when there is nothing to say).
+   The old stack of banner + headline tiles + caption strips + two panels left 175 px per camera on a 2000 px
+   screen. */
+.wall {
+    /* Explicit, and it is the whole fix for "doesn't scale": the parent is a Vaadin VerticalLayout, whose
+       children are aligned to the start and therefore SHRINK TO THEIR CONTENT unless told otherwise. Without
+       this the board was exactly as wide as its widest line of text - 965 px in the first layout, 1436 px in
+       the second - on a 2000 px screen, with black to the right of it. */
+    width: 100%;
+    align-self: stretch;
+    height: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--wall-u) * 0.7);
+    padding: calc(var(--wall-u) * 0.7) calc(var(--wall-u) * 0.9);
+}
+
+/* --- status line --- */
+.wall-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--wall-u) * 1.4);
+    min-width: 0;
+}
+
+.wall-brand {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--wall-u) * 0.6);
+    flex: none;
+}
+
+/* The app mark doubles as the way back to the menu - see OverviewView.buildBrand. */
+.wall-mark {
+    width: calc(var(--wall-u) * 2.2);
+    height: calc(var(--wall-u) * 2.2);
+    border-radius: calc(var(--wall-u) * 0.5);
+    display: block;
+    cursor: pointer;
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    transition: outline-color 150ms ease;
+}
+
+.wall-mark:hover {
+    outline-color: var(--lumo-contrast-30pct);
+}
+
+.wall-title {
+    font-size: calc(var(--wall-u) * 1.5);
+    font-weight: 500;
+}
+
+.wall-stats-slot {
+    flex: 1;
+    min-width: 0;
+}
+
+.wall-stats {
+    /* One line, always: OverviewView.fitStats() shrinks --fit when the row is wider than its slot. */
+    display: flex;
+    align-items: baseline;
+    flex-wrap: nowrap;
+    overflow: hidden;
+    gap: calc(var(--wall-u) * 1.3 * var(--fit, 1));
+    font-size: calc(var(--wall-u) * 1 * var(--fit, 1));
+    color: var(--lumo-secondary-text-color);
+}
+
+.wall-stat {
+    display: flex;
+    align-items: baseline;
+    gap: calc(var(--wall-u) * 0.4 * var(--fit, 1));
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.wall-stat-v {
+    font-size: calc(var(--wall-u) * 1.6 * var(--fit, 1));
+    font-weight: 600;
+    color: var(--lumo-body-text-color);
+    font-variant-numeric: tabular-nums;
+}
+
+.wall-stat-v.small {
+    font-size: calc(var(--wall-u) * 1.2 * var(--fit, 1));
+}
+
+.wall-stat.tone-ok .wall-stat-v { color: var(--lumo-success-text-color); }
+.wall-stat.tone-warn .wall-stat-v { color: var(--lumo-warning-text-color, #e8a33d); }
+.wall-stat.tone-bad .wall-stat-v { color: var(--lumo-error-text-color); }
+
+.wall-stat-sep {
+    width: 1px;
+    flex-shrink: 0;
+    align-self: stretch;
+    background: var(--lumo-contrast-20pct);
+}
+
+/* What used to be a full-width banner. */
+.wall-chip {
+    align-self: center;
+    font-size: calc(var(--wall-u) * 0.9 * var(--fit, 1));
+    line-height: 1.7;
+    padding: 0 calc(var(--wall-u) * 0.8 * var(--fit, 1));
+    /* In the one-line stats row the chip gives up width first (its full text is in the tooltip), down to this. */
+    min-width: calc(var(--wall-u) * 10 * var(--fit, 1));
+    border-radius: 99px;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wall-chip.warn {
+    color: var(--lumo-warning-text-color, #e8a33d);
+    box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.wall-chip.crit {
+    background: var(--lumo-error-color);
+    color: #fff;
+    font-weight: 600;
+    /* Only the critical chip breathes, and slowly. A warning that blinks is a warning you cover with a
+       sticky note. */
+    animation: wall-breathe 2.6s ease-in-out infinite;
+}
+
+@keyframes wall-breathe {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.72; }
+}
+
+/* Ticked by the browser, never by the server. A frozen clock is the clearest possible signal that what you
+   are looking at is no longer true. */
+.wall-clock {
+    flex: none;
+    margin-left: auto;
+    font-size: calc(var(--wall-u) * 1.7);
+    font-weight: 300;
+    font-variant-numeric: tabular-nums;
+    /* Wide enough for "12:47 pm". Fixed so the bar doesn't twitch when the hour rolls from 9 to 10. */
+    min-width: calc(var(--wall-u) * 7);
+    text-align: right;
+}
+
+/* One tone vocabulary for the whole board, so the same colour never means two things on one screen. */
+.tone-ok { color: var(--lumo-success-text-color); }
+.tone-warn { color: var(--lumo-warning-text-color, #e8a33d); }
+.tone-bad { color: var(--lumo-error-text-color); }
+
+/* --- stage: cameras + rail --- */
+.wall-stage-area {
+    flex: 1;
+    /* Without this the stage refuses to shrink and pushes the page taller than the screen. */
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(240px, calc(var(--wall-u) * 22), 480px);
+    gap: calc(var(--wall-u) * 0.7);
+}
+
+.wall-stage-area.no-rail {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.wall-stage-area.no-rail .wall-rail {
+    display: none;
+}
+
+/* Folded away by the button at the right of the top bar (OverviewView.wireRailToggle). */
+.wall[data-rail-collapsed] .wall-stage-area {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.wall[data-rail-collapsed] .wall-rail {
+    display: none;
+}
+
+/* "All lights on" / "Clear 3 beds" - admins only (OverviewView.buildBulk). Solid primary like the tiles' "Bed
+   cleared", and sized in wall units so they stay readable on the big screen. */
+.wall-bulk {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--wall-u) * 0.6);
+}
+
+.wall-bulk vaadin-button {
+    font-size: calc(var(--wall-u) * 1.1);
+    font-weight: 600;
+    height: calc(var(--wall-u) * 2.6);
+    padding: 0 calc(var(--wall-u) * 1.1);
+    border-radius: calc(var(--wall-u) * 0.5);
+    margin: 0;
+}
+
+.wall-bulk vaadin-button vaadin-icon {
+    --vaadin-icon-size: calc(var(--wall-u) * 1.3);
+    width: calc(var(--wall-u) * 1.3) !important;
+    height: calc(var(--wall-u) * 1.3) !important;
+    padding: 0 !important;
+}
+
+.wall-rail-toggle {
+    flex: none;
+    cursor: pointer;
+    user-select: none;
+    font-size: calc(var(--wall-u) * 1.4);
+    line-height: 1;
+    padding: calc(var(--wall-u) * 0.4) calc(var(--wall-u) * 0.6);
+    border-radius: calc(var(--wall-u) * 0.5);
+    color: var(--lumo-tertiary-text-color);
+}
+
+.wall-rail-toggle:hover {
+    background: var(--lumo-contrast-10pct);
+    color: var(--lumo-body-text-color);
+}
+
+/* The tiles are positioned by the layout script (OverviewView.installDisplayScripts), absolutely, so that
+   enlarging one never moves it in the DOM - the H2D tile holds a live stream that reloads if re-parented. */
+.wall-printers {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+}
+
+.wall-p {
+    position: absolute;
+    left: 0;
+    top: 0;
+    /* Fallback for the instant before the layout script runs; the script overrides it inline. */
+    width: calc(var(--wall-u) * 30);
+    aspect-ratio: 16 / 9;
+    border-radius: calc(var(--wall-u) * 0.7);
+    overflow: hidden;
+    background: var(--lumo-shade-20pct);
+    cursor: pointer;
+    /* Everything drawn over the camera is sized in cqw, i.e. from the tile's own width, so the text on a
+       tile that is 400 px wide and one that is 1400 px wide is the same fraction of the picture. */
+    container-type: inline-size;
+    outline: 3px solid transparent;
+    outline-offset: -3px;
+    transition: left 350ms ease, top 350ms ease, width 350ms ease, outline-color 400ms ease;
+}
+
+/* An outline means "walk over there": red for a fault or a failed print, green for a finished part waiting
+   to come off the bed. A printer that is simply printing has none. */
+.wall-p.bad { outline-color: var(--lumo-error-color); }
+.wall-p.done { outline-color: var(--lumo-success-color); }
+.wall-p.warn { outline-color: var(--lumo-warning-text-color, #e8a33d); }
+
+.wall-cam {
+    position: absolute;
+    inset: 0;
+    background: var(--lumo-shade-20pct);
+}
+
+/* The live player, for printers with stream.url configured (the H2D here). pointer-events:none is deliberate: the
+   click belongs to the tile (enlarge). */
+.wall-cam-stream {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+    pointer-events: none;
+    background: var(--lumo-shade-20pct);
+}
+
+/* The tile is the camera's shape (Bambu chamber cams are 16:9), so cover is neither a crop nor a letterbox. */
+.wall-cam img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+/* Darkens the lower part of the picture so white text is readable over a bright plate. */
+.wall-scrim {
+    position: absolute;
+    inset: auto 0 0 0;
+    /* Short and light (2026-10-07), as on the Dashboard cards: at 60% / 0.9 it hid the lower half of the bed.
+       Taller than the Dashboard's because a tile carries a name and a job line; the text has its own shadow. */
+    height: 34%;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.5));
+    pointer-events: none;
+}
+
+/* The enlarged tile's text sits higher, above the control row, so its shading has to reach a little further. */
+.wall-p[data-focus] .wall-scrim {
+    height: 42%;
+}
+
+.wall-pill {
+    position: absolute;
+    top: calc(var(--wall-u) * 0.6);
+    left: calc(var(--wall-u) * 0.6);
+    top: 3cqw;
+    left: 3cqw;
+    display: flex;
+    align-items: center;
+    gap: 0.45em;
+    font-size: calc(var(--wall-u) * 0.9);
+    font-size: max(11px, 2.9cqw);
+    font-weight: 600;
+    line-height: 1.6;
+    padding: 0 0.7em;
+    border-radius: 99px;
+    background: rgba(0, 0, 0, 0.62);
+    color: #fff;
+    pointer-events: none;
+}
+
+.wall-pill-dot {
+    width: 0.6em;
+    height: 0.6em;
+    border-radius: 50%;
+    flex: none;
+    background: var(--lumo-success-color);
+}
+
+.wall-p.off .wall-pill-dot { background: var(--lumo-contrast-40pct); }
+.wall-p.warn .wall-pill-dot { background: var(--lumo-warning-text-color, #e8a33d); }
+.wall-p.bad .wall-pill { background: var(--lumo-error-color); }
+.wall-p.bad .wall-pill-dot { background: #fff; }
+.wall-p.done .wall-pill { background: var(--lumo-success-color); color: #00210f; }
+.wall-p.done .wall-pill-dot { background: #00210f; }
+
+/* Age of the frame, top-right. Only ever present on FALLBACK frames - a picture that silently isn't current
+   would be the one element on this screen quietly lying to you. */
+.wall-cam-age {
+    position: absolute;
+    top: calc(var(--wall-u) * 0.6);
+    right: calc(var(--wall-u) * 0.6);
+    top: 3cqw;
+    right: 3cqw;
+    font-size: calc(var(--wall-u) * 0.8);
+    font-size: max(10px, 2.5cqw);
+    line-height: 1.6;
+    padding: 0 0.6em;
+    border-radius: 99px;
+    background: rgba(0, 0, 0, 0.62);
+    color: rgba(255, 255, 255, 0.8);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}
+
+.wall-cam-age.stale {
+    color: var(--lumo-warning-text-color, #e8a33d);
+}
+
+.wall-cam-age.ancient {
+    color: #fff;
+    background: var(--lumo-error-color);
+}
+
+.wall-cam-none {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: calc(var(--wall-u) * 1);
+    color: var(--lumo-tertiary-text-color);
+}
+
+.wall-p-info {
+    position: absolute;
+    left: 3.2cqw;
+    right: 3.2cqw;
+    bottom: 4.4cqw;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    column-gap: 3cqw;
+    color: #fff;
+    pointer-events: none;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.6);
+}
+
+.wall-p-name {
+    font-size: calc(var(--wall-u) * 1.5);
+    font-size: max(15px, 6cqw);
+    font-weight: 650;
+    line-height: 1;
+}
+
+.wall-p-job {
+    font-size: calc(var(--wall-u) * 0.9);
+    font-size: max(11px, 3cqw);
+    color: rgba(255, 255, 255, 0.75);
+    margin-top: 0.45em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* A fault message is the one text here worth two lines. */
+.wall-p.bad .wall-p-job {
+    color: #ffd6d6;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.wall-p-r {
+    text-align: right;
+}
+
+.wall-p-pct {
+    display: block;
+    font-size: calc(var(--wall-u) * 2.2);
+    font-size: max(18px, 9cqw);
+    font-weight: 300;
+    line-height: 0.9;
+    font-variant-numeric: tabular-nums;
+}
+
+.wall-p-left {
+    display: block;
+    font-size: calc(var(--wall-u) * 0.9);
+    font-size: max(11px, 3cqw);
+    color: rgba(255, 255, 255, 0.75);
+    margin-top: 0.35em;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.wall-p.bad .wall-p-left {
+    color: #ffd6d6;
+    font-weight: 600;
+}
+
+.wall-track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 4px;
+    height: max(4px, 1.5cqw);
+    background: rgba(255, 255, 255, 0.14);
+}
+
+.wall-fill {
+    height: 100%;
+    background: var(--lumo-success-color);
+    transition: width 600ms ease;
+}
+
+.wall-fill.bad {
+    background: var(--lumo-error-color);
+}
+
+/* --- rail --- */
+.wall-rail {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--wall-u) * 0.7);
+}
+
+.wall-panel {
+    background: var(--lumo-contrast-5pct);
+    border-radius: calc(var(--wall-u) * 0.7);
+    padding: calc(var(--wall-u) * 0.8) calc(var(--wall-u) * 1);
+    min-width: 0;
+}
+
+.wall-panel-h {
+    font-size: calc(var(--wall-u) * 0.8);
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--lumo-secondary-text-color);
+    margin-bottom: calc(var(--wall-u) * 0.6);
+}
+
+.wall-dot {
+    width: calc(var(--wall-u) * 0.65);
+    height: calc(var(--wall-u) * 0.65);
+    border-radius: 50%;
+    flex: none;
+    background: var(--lumo-contrast-30pct);
+}
+
+.wall-dot.ok { background: var(--lumo-success-color); }
+.wall-dot.warn { background: var(--lumo-warning-text-color, #e8a33d); }
+.wall-dot.bad { background: var(--lumo-error-color); }
+
+.wall-att {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: calc(var(--wall-u) * 0.6);
+    padding: calc(var(--wall-u) * 0.3) 0;
+    font-size: calc(var(--wall-u) * 1);
+}
+
+/* The button that deals with it (2026-12-21) */
+.wall-att:has(.wall-att-btn) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+}
+
+.wall-att:has(.wall-att-btn) .wall-dot {
+    margin-top: 0;
+}
+
+/* Two lines each, so the orders under it stay on the screen; the rest is in the tooltip */
+.wall-att:has(.wall-att-btn) .wall-att-sub {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.wall-att vaadin-button.wall-att-btn {
+    margin: 0;
+    height: calc(var(--wall-u) * 2.2);
+    min-width: 0;
+    padding: 0 calc(var(--wall-u) * 0.8);
+    font-size: calc(var(--wall-u) * 0.95);
+    border-radius: calc(var(--wall-u) * 0.45);
+    background: var(--lumo-contrast-10pct);
+    color: var(--lumo-body-text-color);
+}
+
+.wall-att .wall-dot {
+    margin-top: calc(var(--wall-u) * 0.45);
+}
+
+.wall-att-l {
+    display: block;
+    font-weight: 600;
+}
+
+.wall-att-sub {
+    display: block;
+    font-size: calc(var(--wall-u) * 0.85);
+    color: var(--lumo-secondary-text-color);
+    overflow-wrap: anywhere;
+}
+
+.wall-stages {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: calc(var(--wall-u) * 0.45);
+}
+
+.wall-stage {
+    background: var(--lumo-contrast-5pct);
+    border-radius: calc(var(--wall-u) * 0.5);
+    padding: calc(var(--wall-u) * 0.4) 0;
+    text-align: center;
+}
+
+/* Tinted only when the count is above zero - a green "0 to ship" is a cheerful way of saying nothing
+   happened. */
+.wall-stage.ship {
+    background: var(--lumo-success-color-10pct);
+}
+
+.wall-stage.ship .wall-stage-n,
+.wall-stage.ship .wall-stage-l {
+    color: var(--lumo-success-text-color);
+}
+
+.wall-stage-n {
+    font-size: calc(var(--wall-u) * 1.8);
+    font-weight: 500;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.wall-stage-l {
+    font-size: calc(var(--wall-u) * 0.75);
+    color: var(--lumo-secondary-text-color);
+}
+
+.wall-row {
+    display: flex;
+    justify-content: space-between;
+    gap: calc(var(--wall-u) * 0.8);
+    font-size: calc(var(--wall-u) * 0.9);
+    padding: calc(var(--wall-u) * 0.22) 0;
+}
+
+.wall-row-l {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.wall-row-r {
+    color: var(--lumo-secondary-text-color);
+    flex: none;
+    font-variant-numeric: tabular-nums;
+}
+
+.wall-row.tone-ok .wall-row-l { color: var(--lumo-success-text-color); }
+.wall-row.tone-bad .wall-row-l,
+.wall-row.tone-bad .wall-row-r { color: var(--lumo-error-text-color); }
+.wall-row.tone-warn { color: inherit; }
+.wall-row.tone-warn .wall-row-r { color: var(--lumo-warning-text-color, #e8a33d); }
+
+.wall-sep {
+    border-top: 1px solid var(--lumo-contrast-10pct);
+    margin: calc(var(--wall-u) * 0.5) 0;
+}
+
+.wall-clear {
+    color: var(--lumo-success-text-color);
+    font-size: calc(var(--wall-u) * 1.1);
+    padding: calc(var(--wall-u) * 0.4) 0;
+}
+
+.wall-quiet {
+    font-size: calc(var(--wall-u) * 0.85);
+    color: var(--lumo-tertiary-text-color);
+    padding: calc(var(--wall-u) * 0.25) 0;
+}
+
+/* A portrait panel: the rail goes under the cameras, its two panels side by side. */
+@media screen and (orientation: portrait) and (min-width: 901px) {
+    .wall-stage-area {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) auto;
+    }
+
+    .wall-rail {
+        flex-direction: row;
+    }
+
+    .wall-rail > .wall-panel {
+        flex: 1 1 0;
+    }
+}
+
+/* On a phone or a small laptop window this stops being a wall display and becomes a page: the
+   viewport-derived unit would produce 4px text. Pinned to a readable size, stacked, and scrollable; the
+   layout script stands down below this width and the !important rules undo anything it set while wider. */
+@media screen and (max-width: 900px) {
+    .wall-view {
+        --wall-u: 10px;
+        height: auto;
+    }
+
+    .wall {
+        height: auto;
+    }
+
+    .wall-bar {
+        flex-wrap: wrap;
+    }
+
+    /* On its own line under the title, and allowed to wrap - squeezed beside the title it was unreadable. */
+    .wall-stats-slot {
+        order: 9;
+        flex: 1 0 100%;
+    }
+
+    .wall-stats {
+        --fit: 1 !important;
+        --wall-u: 13px;
+        flex-wrap: wrap;
+        row-gap: 4px;
+    }
+
+    .wall-stat-sep {
+        display: none;
+    }
+
+    .wall-stage-area {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .wall-printers {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .wall-p {
+        position: relative;
+        left: auto !important;
+        top: auto !important;
+        width: 100% !important;
+    }
+}
+
+/* --- fullscreen: the wall display owns the whole screen -------------------
+   The class is put on vaadin-app-layout by OverviewView and removed again when it
+   detaches. Hiding the parts is not enough on its own: AppLayout reserves space for
+   the navbar and drawer through these custom properties, and leaving them set would
+   hide the chrome but keep the hole where it used to be. */
+vaadin-app-layout.wall-fullscreen {
+    --vaadin-app-layout-navbar-offset-size: 0px;
+    --vaadin-app-layout-navbar-offset-size-bottom: 0px;
+    --vaadin-app-layout-drawer-offset-size: 0px;
+}
+
+vaadin-app-layout.wall-fullscreen::part(navbar),
+vaadin-app-layout.wall-fullscreen::part(drawer) {
+    display: none;
+}
+
+
+/* The pointer hides itself after a few seconds of stillness. An idle cursor parked over
+   a printer tile is a distraction at best, and one more unmoving bright pixel at worst.
+   Moving the mouse brings it straight back, which is also how you reach the app mark. */
+.wall-view:not(.wall-awake) {
+    cursor: none;
+}
+
+/* No pointer to move means no way to wake it, so nothing may depend on being awake to be usable. The mark is
+   part of the layout and always visible, so only the cursor rule needs undoing here. */
+@media (hover: none), screen and (max-width: 900px) {
+    .wall-view:not(.wall-awake) {
+        cursor: auto;
+    }
+}
+
+/* Colour swatch in the mappings part editor. "Black" and "Grey" are two words that look alike in a dropdown
+   and very much do not look alike on a customer's part - the dot is what makes the choice checkable. */
+.filament-swatch-row {
+    display: flex;
+    align-items: center;
+    gap: var(--lumo-space-s);
+}
+
+.filament-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    flex: none;
+    /* An outline, because pure white and clear are invisible against a light dropdown otherwise. */
+    border: 1px solid var(--lumo-contrast-30pct);
+}
+
+
+/* ---- Overview: the enlarged tile's extras (2026-10-07). Keyed on [data-focus], which the layout script sets,
+   not on the .focus class: the server rewrites a tile's class list whenever its state changes. ---- */
+.wall-layer,
+.wall-p-order,
+.wall-actions {
+    display: none;
+}
+
+.wall-p[data-focus] .wall-layer {
+    display: block;
+    position: absolute;
+    top: 3cqw;
+    right: 3cqw;
+    font-size: max(11px, 1.5cqw);
+    color: rgba(255, 255, 255, 0.85);
+    background: rgba(0, 0, 0, 0.55);
+    padding: 0.25em 0.6em;
+    border-radius: 6px;
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
+}
+
+.wall-p[data-focus] .wall-p-order {
+    display: block;
+    font-size: max(11px, 1.6cqw);
+    color: var(--lumo-primary-text-color);
+    margin-top: 0.3em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wall-layer:empty {
+    display: none !important;
+}
+
+/* The text block moves up to make room for the control row underneath it. */
+.wall-p[data-focus] .wall-p-info {
+    bottom: calc(3cqw + max(46px, 4.2cqw));
+}
+
+.wall-p[data-focus] .wall-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: max(6px, 0.8cqw);
+    position: absolute;
+    left: 3.2cqw;
+    right: 3.2cqw;
+    bottom: calc(1.5cqw + 6px);
+    cursor: default;
+}
+
+.wall-actions vaadin-button {
+    margin: 0;
+    font-size: max(12px, 1.3cqw);
+    backdrop-filter: blur(6px);
+    cursor: pointer;
+}
+
+.wall-actions vaadin-button:not([theme~="primary"]):not([theme~="error"]) {
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+}
+
+.wall-actions vaadin-button[theme~="error"] {
+    background: rgba(0, 0, 0, 0.45);
+}
+
+.wall-action-link {
+    font-size: max(12px, 1.3cqw);
+    color: #fff;
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: var(--lumo-border-radius-m);
+    padding: 0.35em 0.9em;
+    text-decoration: none;
+    backdrop-filter: blur(6px);
+}
+
+/* ---- Sidebar groups (2026-10-07) ---- */
+[slot="drawer"].drawer-group {
+    padding-top: 0;
+    padding-bottom: 0;
+    gap: 0;
+}
+
+.drawer-group-head {
+    display: flex;
+    align-items: center;
+    gap: var(--lumo-space-s);
+    width: 100%;
+    box-sizing: border-box;
+    padding: var(--lumo-space-s) 0 var(--lumo-space-xs);
+    font-size: var(--lumo-font-size-xxs);
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--lumo-tertiary-text-color);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.drawer-group-head::before {
+    content: "";
+    flex: none;
+    width: 5px;
+    height: 5px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg);
+    transition: transform 150ms ease;
+}
+
+.drawer-group.collapsed .drawer-group-head::before {
+    transform: rotate(-45deg);
+}
+
+.drawer-group.collapsed .drawer-nav {
+    display: none;
+}
+
+.drawer-group .drawer-nav {
+    padding: 0;
+    gap: var(--lumo-space-xs);
+}
+
+.drawer-count {
+    margin-left: auto;
+    font-size: var(--lumo-font-size-xxs);
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1.5;
+    padding: 0 6px;
+    border-radius: 99px;
+    background: var(--lumo-warning-color, #e8a33d);
+    color: #2a1c00;
+}
+
+/* The group's own count is only worth showing while the group is folded - open, the entry carries it. */
+.drawer-group:not(.collapsed) .drawer-group-head .drawer-count {
+    display: none;
+}
+
+/* Icon rail: no room for a heading, so a group is just a thin rule and its entries always show. */
+vaadin-app-layout.drawer-rail .drawer-group-head {
+    height: 1px;
+    padding: 0;
+    margin: var(--lumo-space-xs) 0;
+    background: var(--lumo-contrast-10pct);
+    font-size: 0;
+    pointer-events: none;
+}
+
+vaadin-app-layout.drawer-rail .drawer-group-head::before,
+vaadin-app-layout.drawer-rail .drawer-count {
+    display: none;
+}
+
+vaadin-app-layout.drawer-rail .drawer-group.collapsed .drawer-nav {
+    display: flex;
+}
+
+/* ---- Settings pages: the tab strip that joins them ---- */
+/* Pages that share one menu entry (PageTabs) */
+.page-tabs {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.page-tabs a {
+    flex: none;
+    padding: 7px 14px;
+    border-radius: 8px;
+    background: var(--lumo-contrast-5pct);
+    color: var(--lumo-body-text-color);
+    font-size: var(--lumo-font-size-s);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.page-tabs a:hover {
+    background: var(--lumo-contrast-10pct);
+}
+
+.page-tabs a[highlight] {
+    text-decoration: none;
+    background: var(--lumo-primary-color);
+    color: var(--lumo-primary-contrast-color);
+}
+
+/* ---- Header status chip (2026-10-07): the farm in one sentence, on every page but the Overview ---- */
+.header-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 46vw;
+    padding: 3px 12px;
+    border: 1px solid var(--lumo-contrast-20pct);
+    border-radius: 99px;
+    background: var(--lumo-contrast-5pct);
+    font-size: var(--lumo-font-size-s);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.header-chip > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.header-chip-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--lumo-contrast-40pct);
+}
+
+.header-chip[data-tone="ok"] .header-chip-dot { background: var(--lumo-success-color); }
+.header-chip[data-tone="warn"] { border-color: var(--lumo-warning-color, #e8a33d); }
+.header-chip[data-tone="warn"] .header-chip-dot { background: var(--lumo-warning-color, #e8a33d); }
+.header-chip[data-tone="bad"] { border-color: var(--lumo-error-color); }
+.header-chip[data-tone="bad"] .header-chip-dot { background: var(--lumo-error-color); }
+.header-chip[data-tone="quiet"] { color: var(--lumo-secondary-text-color); }
+
+/* ---- Bottom tabs: only where AppLayout puts its touch navbar at the bottom (same breakpoint as Vaadin's) ---- */
+.bottom-tabs {
+    display: none;
+}
+
+@media (max-width: 800px), (max-height: 600px) {
+    .bottom-tabs {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
+        width: 100%;
+        background: var(--lumo-base-color);
+        border-top: 1px solid var(--lumo-contrast-10pct);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    .bottom-tabs .bottom-tab {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        min-height: 52px;
+        margin: 0;
+        padding: 4px 2px;
+        font-size: var(--lumo-font-size-xs);
+        color: var(--lumo-secondary-text-color);
+        text-decoration: none;
+        background: none;
+    }
+
+    .bottom-tabs .bottom-tab vaadin-icon {
+        width: 20px;
+        height: 20px;
+    }
+
+    .bottom-tabs a.bottom-tab[highlight] {
+        color: var(--lumo-primary-text-color);
+    }
+}
+
+/* ---- Farm page (2026-10-07): printers by who needs you. One column on a phone; list and printer side by side
+   from 600 px (a tablet, an unfolded phone). ---- */
+.farm {
+    display: block;
+    padding: var(--lumo-space-s);
+    box-sizing: border-box;
+}
+
+.farm-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lumo-space-s);
+    min-width: 0;
+}
+
+.farm-row {
+    background: var(--lumo-contrast-5pct);
+    border-radius: 12px;
+    padding: 10px;
+    min-width: 0;
+}
+
+.farm-row.bad { box-shadow: inset 3px 0 0 var(--lumo-error-color); }
+.farm-row.warn { box-shadow: inset 3px 0 0 var(--lumo-warning-color, #e8a33d); }
+
+.farm-row-head {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr) auto;
+    grid-template-areas: "thumb name right" "thumb text text";
+    column-gap: 10px;
+    row-gap: 2px;
+    align-items: center;
+    cursor: pointer;
+}
+
+.farm-thumb {
+    grid-area: thumb;
+    width: 76px;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    border-radius: 6px;
+    background: #000;
+}
+
+.farm-name {
+    grid-area: name;
+    font-weight: 650;
+    font-size: var(--lumo-font-size-l);
+}
+
+.farm-right {
+    grid-area: right;
+    color: var(--lumo-secondary-text-color);
+    font-variant-numeric: tabular-nums;
+}
+
+.farm-text {
+    grid-area: text;
+    font-size: var(--lumo-font-size-s);
+    color: var(--lumo-secondary-text-color);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.farm-row.bad .farm-text { color: var(--lumo-error-text-color); }
+.farm-row.warn .farm-text { color: var(--lumo-warning-text-color, #e8a33d); }
+
+.farm-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.farm-buttons vaadin-button.farm-big {
+    flex: 1 1 120px;
+    min-height: 44px;
+    margin: 0;
+    font-size: var(--lumo-font-size-m);
+}
+
+.farm-detail {
+    display: none;
+    flex-direction: column;
+    gap: var(--lumo-space-s);
+    min-width: 0;
+}
+
+.farm[data-open] .farm-list { display: none; }
+.farm[data-open] .farm-detail { display: flex; }
+
+.farm-back { align-self: flex-start; margin: 0; }
+
+.farm-cam {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: contain;
+    background: #000;
+    border-radius: 10px;
+}
+
+.farm-detail-title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+}
+
+.farm-detail-name { font-size: var(--lumo-font-size-xxl); font-weight: 650; }
+.farm-detail-right { margin-left: auto; font-size: var(--lumo-font-size-xl); font-weight: 300; font-variant-numeric: tabular-nums; }
+.farm-detail-text { color: var(--lumo-secondary-text-color); overflow-wrap: anywhere; }
+.farm-detail-text.bad { color: var(--lumo-error-text-color); }
+.farm-detail-text.warn { color: var(--lumo-warning-text-color, #e8a33d); }
+
+.farm-links {
+    display: flex;
+    gap: var(--lumo-space-l);
+    margin-top: var(--lumo-space-s);
+}
+
+@media (min-width: 600px) {
+    .farm {
+        display: grid;
+        grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+        gap: var(--lumo-space-m);
+        align-items: start;
+    }
+
+    .farm .farm-list,
+    .farm[data-open] .farm-list { display: flex; }
+    .farm .farm-detail { display: flex; }
+    .farm-back { display: none; }
+    .farm-row.selected { background: var(--lumo-contrast-10pct); }
+}
+
+/* ---- Dashboard cards in the Overview's style (2026-10-07). Only .dash-v2 (the Dashboard); the printer page
+   keeps the old card. ---- */
+.dashboard-printer.dash-v2 {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    border-radius: 12px;
+    transition: outline-color 400ms ease;
+}
+
+.dashboard-printer.dash-v2[data-tone="bad"] { outline-color: var(--lumo-error-color); }
+.dashboard-printer.dash-v2[data-tone="done"] { outline-color: var(--lumo-success-color); }
+.dashboard-printer.dash-v2[data-tone="warn"] { outline-color: var(--lumo-warning-color, #e8a33d); }
+
+.dashboard-printer.dash-v2 .image {
+    position: relative;
+    display: block;
+    flex-grow: 0;
+    min-height: 0;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    background: #000;
+    box-shadow: none;
+    border-radius: 10px;
+    container-type: inline-size;
+}
+
+.dashboard-printer.dash-v2 .image > img,
+.dashboard-printer.dash-v2 .image > iframe,
+.dashboard-printer.dash-v2 .image > .live-view {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+}
+
+.dash-scrim {
+    position: absolute;
+    inset: auto 0 0 0;
+    /* Short and light: just enough behind the one line of text. At 55% / 0.88 it hid the lower half of the
+       bed, which is the part of the picture you are looking at. The text carries its own shadow instead. */
+    height: 24%;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.45));
+    pointer-events: none;
+}
+
+.dash-pill {
+    position: absolute;
+    top: 3cqw;
+    left: 3cqw;
+    display: flex;
+    align-items: center;
+    gap: 0.45em;
+    font-size: max(11px, 2.9cqw);
+    font-weight: 600;
+    line-height: 1.6;
+    padding: 0 0.7em;
+    border-radius: 99px;
+    background: rgba(0, 0, 0, 0.62);
+    color: #fff;
+    pointer-events: none;
+}
+
+.dash-pill-dot {
+    width: 0.6em;
+    height: 0.6em;
+    border-radius: 50%;
+    background: var(--lumo-success-color);
+}
+
+.dash-v2[data-tone="none"] .dash-pill-dot { background: var(--lumo-contrast-50pct); }
+.dash-v2[data-tone="warn"] .dash-pill-dot { background: var(--lumo-warning-color, #e8a33d); }
+.dash-v2[data-tone="bad"] .dash-pill { background: var(--lumo-error-color); }
+.dash-v2[data-tone="bad"] .dash-pill-dot { background: #fff; }
+.dash-v2[data-tone="done"] .dash-pill { background: var(--lumo-success-color); color: #00210f; }
+.dash-v2[data-tone="done"] .dash-pill-dot { background: #00210f; }
+
+.dash-info {
+    position: absolute;
+    left: 3.2cqw;
+    right: 3.2cqw;
+    bottom: 4.4cqw;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    column-gap: 3cqw;
+    color: #fff;
+    pointer-events: none;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.6);
+}
+
+.dash-file {
+    font-size: max(11px, 3cqw);
+    color: rgba(255, 255, 255, 0.8);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dash-right { text-align: right; }
+
+.dash-pct {
+    display: block;
+    font-size: max(18px, 9cqw);
+    font-weight: 300;
+    line-height: 0.9;
+    font-variant-numeric: tabular-nums;
+}
+
+.dash-left {
+    display: block;
+    font-size: max(11px, 3cqw);
+    color: rgba(255, 255, 255, 0.8);
+    margin-top: 0.35em;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.dash-track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: max(4px, 1.5cqw);
+    background: rgba(255, 255, 255, 0.14);
+    pointer-events: none;
+}
+
+.dash-fill {
+    height: 100%;
+    background: var(--lumo-success-color);
+    transition: width 600ms ease;
+}
+
+.dash-v2[data-tone="bad"] .dash-fill { background: var(--lumo-error-color); }
+
+/* The camera's age moves into the picture's corner; the state it used to share a line with is the pill now. */
+.dashboard-printer.dash-v2 .imagestatus {
+    position: absolute;
+    top: 3cqw;
+    right: 3cqw;
+    width: auto;
+    margin: 0;
+    padding: 0.15em 0.6em;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.55);
+    color: rgba(255, 255, 255, 0.85);
+    font-size: max(10px, 2.4cqw);
+    pointer-events: none;
+}
+
+.dashboard-printer.dash-v2 .imagestatus > :last-child,
+.dashboard-printer.dash-v2 .progress > span:not(:last-child),
+.dashboard-printer.dash-v2 > vaadin-progress-bar {
+    display: none;
+}
+
+.dashboard-printer.dash-v2 .name {
+    padding-top: 8px;
+}
+
+/* ---- Cameras page in the Overview's style (2026-10-07). The overlay pieces are the Dashboard's dash-*
+   classes; only what is specific to this card is here. ---- */
+.camera-view .camera-card {
+    container-type: inline-size;
+    outline: 3px solid transparent;
+    outline-offset: -3px;
+    transition: outline-color 400ms ease;
+}
+
+.camera-card[data-tone="bad"] { outline-color: var(--lumo-error-color); }
+.camera-card[data-tone="done"] { outline-color: var(--lumo-success-color); }
+.camera-card[data-tone="warn"] { outline-color: var(--lumo-warning-color, #e8a33d); }
+
+.camera-card[data-tone="none"] .dash-pill-dot { background: var(--lumo-contrast-50pct); }
+.camera-card[data-tone="warn"] .dash-pill-dot { background: var(--lumo-warning-color, #e8a33d); }
+.camera-card[data-tone="bad"] .dash-pill { background: var(--lumo-error-color); }
+.camera-card[data-tone="bad"] .dash-pill-dot { background: #fff; }
+.camera-card[data-tone="done"] .dash-pill { background: var(--lumo-success-color); color: #00210f; }
+.camera-card[data-tone="done"] .dash-pill-dot { background: #00210f; }
+.camera-card[data-tone="bad"] .dash-fill { background: var(--lumo-error-color); }
+.camera-card[data-tone="bad"] .dash-file { color: #ffd6d6; white-space: normal; }
+
+.camera-card .cam-left {
+    min-width: 0;
+}
+
+.camera-card .dash-file {
+    display: block;
+}
+
+.camera-card .camera-name {
+    font-size: max(15px, 6cqw);
+    font-weight: 650;
+    line-height: 1;
+    margin-bottom: 0.3em;
+    pointer-events: auto;
+    cursor: pointer;
+}
+
+/* A name and a job line, so a little more shading than a Dashboard card needs. */
+.camera-card .dash-scrim {
+    height: 34%;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.5));
+}
+
+/* ---- Dashboard card body, tidied (2026-10-13). Dashboard only (.dash-v2); the printer page keeps the old card.
+   Name left with info / alerts / "⋯" on the right, labelled actions under it, one temperature strip in whole
+   degrees, speed / fans / light as one line of chips, one line per AMS and small tray chips. ---- */
+.dashboard-printer .t-label {
+    display: none;
+}
+
+.dashboard-printer.dash-v2 .name {
+    font-size: 1rem;
+    text-align: left;
+    padding: 10px 2px 2px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.dashboard-printer.dash-v2 .name > div:first-child {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.dashboard-printer.dash-v2 .name > div:first-child > div {
+    width: auto;
+    justify-content: flex-start;
+    font-size: 1.35rem;
+    font-weight: 700;
+}
+
+.dashboard-printer.dash-v2 .name .name-controls {
+    position: static;
+    transform: none;
+    gap: 4px;
+}
+
+.dashboard-printer.dash-v2 .name vaadin-button {
+    margin: 0;
+}
+
+.dashboard-printer.dash-v2 .dash-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+    width: 100%;
+    font-weight: normal;
+}
+
+.dashboard-printer.dash-v2 .dash-act {
+    height: 32px;
+    padding: 0 12px;
+    margin: 0;
+    font-size: var(--lumo-font-size-s);
+    font-weight: 600;
+}
+
+.dashboard-printer.dash-v2 .dash-tool {
+    font-weight: 500;
+    color: var(--lumo-secondary-text-color);
+}
+
+.dashboard-printer.dash-v2 .dash-act-stop {
+    color: var(--lumo-error-text-color);
+}
+
+/* The AI result under the actions. The old card pulled it up by a negative margin to sit snug under the name;
+   in this layout the action buttons are directly above, and a long verdict slid up over them (2026-12-11).
+   Its own line here, left-aligned, wrapping inside the card. */
+.dashboard-printer.dash-v2 .ai-status {
+    margin-top: 0;
+    padding: 6px 2px 0;
+    text-align: left;
+}
+
+.dashboard-printer.dash-v2 .ai-status-chip {
+    display: block;
+    border-radius: 8px;
+    padding: 4px 10px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* Temperatures: one strip. FlexLayout sets display:flex inline, hence the !important. */
+.dashboard-printer.dash-v2 .status {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+    gap: 1px;
+    margin-top: 10px;
+    background: var(--lumo-contrast-10pct);
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.dashboard-printer.dash-v2 .status .badge {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 6px;
+    min-width: 0;
+    margin: 0;
+    padding: 7px 10px;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--lumo-base-color);
+}
+
+.dashboard-printer.dash-v2 .status .badge img {
+    display: none;
+}
+
+.dashboard-printer.dash-v2 .t-label {
+    display: block;
+    flex-basis: 100%;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--lumo-secondary-text-color);
+}
+
+.dashboard-printer.dash-v2 .status .badge > span:not(.t-label) {
+    font-size: 1.05rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.dashboard-printer.dash-v2 .status .badge > span.t-target {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--lumo-warning-text-color, #e8a33d);
+}
+
+.dashboard-printer.dash-v2 .status .t-target::before {
+    content: "/ ";
+}
+
+.dashboard-printer.dash-v2 .t-off {
+    display: none;
+}
+
+/* Speed / fans / light: one line of chips (each still opens its menu) */
+.dashboard-printer.dash-v2 .dash-misc {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    width: 100%;
+    margin-top: 8px;
+}
+
+.dashboard-printer.dash-v2 .dash-misc .badge {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+    padding: 3px 10px;
+    border-radius: 99px;
+    box-shadow: none;
+    background: var(--lumo-contrast-5pct);
+    font-size: var(--lumo-font-size-s);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.dashboard-printer.dash-v2 .dash-misc .badge img {
+    display: none;
+}
+
+.dashboard-printer.dash-v2 .dash-misc .t-label {
+    display: inline;
+    flex-basis: auto;
+}
+
+/* AMS (2026-12-21): every tray of the printer in one block of chips, one thin line under it for the units */
+.dashboard-printer.dash-v2 .filaments {
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.dashboard-printer.dash-v2 .tray-chips {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+}
+
+/* The H2D: four AMS trays, the HT and two external spools */
+.dashboard-printer.dash-v2 .tray-chips[data-trays="5"] {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.dashboard-printer.dash-v2 .tray-chips .filament {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    padding: 5px 7px;
+    border: 1px solid var(--lumo-contrast-20pct);
+    border-radius: 8px;
+    font-size: var(--lumo-font-size-xs);
+    line-height: 1.25;
+    cursor: pointer;
+}
+
+.dashboard-printer.dash-v2 .tray-chips .color {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    border: 1px solid var(--lumo-contrast-40pct);
+    border-radius: 4px;
+}
+
+.dashboard-printer.dash-v2 .tray-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.dashboard-printer.dash-v2 .tray-text > span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.dashboard-printer.dash-v2 .tray-text .tray-id {
+    color: var(--lumo-secondary-text-color);
+}
+
+.dashboard-printer.dash-v2 .tray-chips .filament.empty {
+    border-style: dashed;
+    color: var(--lumo-tertiary-text-color);
+}
+
+.dashboard-printer.dash-v2 .tray-chips .filament.empty .color {
+    border-style: dashed;
+    background: transparent !important;
+}
+
+.dashboard-printer.dash-v2 .tray-chips .active {
+    border-color: var(--lumo-success-color);
+    box-shadow: inset 0 0 0 1px var(--lumo-success-color);
+}
+
+.dashboard-printer.dash-v2 .ams-units {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 14px;
+    font-size: var(--lumo-font-size-xs);
+    color: var(--lumo-secondary-text-color);
+}
+
+.dashboard-printer.dash-v2 .amsheader {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    width: auto;
+    height: auto;
+    gap: 6px;
+}
+
+.dashboard-printer.dash-v2 .amsheader span {
+    flex-grow: 0;
+}
+
+.dashboard-printer.dash-v2 .amsheader span.filler {
+    display: none;
+}
+
+.dashboard-printer.dash-v2 .amsheader img {
+    flex-grow: 0;
+    height: 15px;
+}
+
+.dashboard-printer.dash-v2 .amsheader .drying-badge {
+    font-weight: 600;
+    color: var(--lumo-warning-text-color, #e8a33d);
+}
+
+.dashboard-printer.dash-v2 .amsheader vaadin-button {
+    margin: 0;
+    height: 20px;
+}
+
+/* Name of a page whose controls sit in the top bar (Printer, SD Card, Logs, History, Maintenance, Batch Print) */
+.header-page-title {
+    font-weight: 700;
+    font-size: var(--lumo-font-size-l);
+    margin-right: var(--lumo-space-s);
+    white-space: nowrap;
+}
+
+/* ---- Maintenance task board (2026-10-13) ---- */
+.mt-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+    gap: 12px;
+    width: 100%;
+    align-items: start;
+}
+
+.mt-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--lumo-contrast-10pct);
+    border-radius: 10px;
+    background: var(--lumo-contrast-5pct);
+}
+
+.mt-card.mt-due {
+    border-color: color-mix(in srgb, var(--lumo-error-color) 55%, transparent);
+}
+
+.mt-head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+}
+
+.mt-name {
+    font-size: var(--lumo-font-size-l);
+    font-weight: 700;
+}
+
+.mt-edit {
+    margin-left: auto;
+}
+
+.mt-dim,
+.mt-hint {
+    color: var(--lumo-secondary-text-color);
+    font-size: var(--lumo-font-size-s);
+}
+
+.mt-chip {
+    border-radius: 99px;
+    padding: 1px 10px;
+    font-size: var(--lumo-font-size-s);
+    font-weight: 600;
+    border: 1px solid var(--lumo-contrast-20pct);
+    white-space: nowrap;
+}
+
+.mt-chip[data-tone="bad"] {
+    color: var(--lumo-error-text-color);
+    border-color: color-mix(in srgb, var(--lumo-error-color) 50%, transparent);
+}
+
+.mt-chip[data-tone="ok"] {
+    color: var(--lumo-success-text-color);
+}
+
+.mt-task {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 10px;
+    align-items: center;
+    padding: 2px 0;
+}
+
+.mt-task-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.mt-task-name {
+    font-weight: 600;
+    font-size: var(--lumo-font-size-s);
+}
+
+.mt-bar {
+    grid-column: 1 / -1;
+    height: 6px;
+    border-radius: 99px;
+    background: var(--lumo-contrast-10pct);
+    overflow: hidden;
+}
+
+.mt-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--lumo-success-color);
+}
+
+.mt-fill[data-tone="warn"] {
+    background: var(--lumo-warning-color, #e8a33d);
+}
+
+.mt-fill[data-tone="bad"] {
+    background: var(--lumo-error-color);
+}
+
+.mt-more {
+    font-size: var(--lumo-font-size-s);
+}
+
+/* ---- Batch Print v2 (3 steps) ---- */
+.batchprint-view.bp-v2 {
+    align-items: stretch;
+    height: auto;
+}
+.bpx-title h3 { margin: 0; }
+.bpx-title { display: flex; flex-direction: column; gap: 2px; }
+.bpx-dim { color: var(--lumo-secondary-text-color); font-size: var(--lumo-font-size-s); }
+.bpx-steps {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 14px;
+}
+.bpx-steps > .bpx-step:nth-child(3) { grid-column: 1 / -1; }
+@media (max-width: 900px) {
+    .bpx-steps { grid-template-columns: minmax(0, 1fr); }
+    /* phone order: 1, 2, 3 */
+    .bpx-steps > .bpx-step:nth-child(2) { order: 3; }
+    .bpx-steps > .bpx-step:nth-child(3) { order: 2; }
+}
+.bpx-step {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--lumo-contrast-10pct);
+    border-radius: 10px;
+    background: var(--lumo-contrast-5pct);
+}
+.bpx-step-h { display: flex; align-items: center; gap: 8px; }
+.bpx-step-h h3 { margin: 0; font-size: var(--lumo-font-size-l); }
+.bpx-n {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: var(--lumo-primary-color); color: var(--lumo-primary-contrast-color);
+    font-size: 12px; font-weight: 700; flex: none;
+}
+.bpx-pick { display: flex; gap: 12px; align-items: flex-start; }
+.bpx-pick-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.bpx-facts-line { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
+.bpx-thumb.small { width: 96px; height: 96px; object-fit: contain; flex: none; cursor: zoom-in; }
+.bpx-thumb:not(.small) { width: 280px; max-width: 100%; cursor: zoom-out; }
+.batchprint-view.bp-v2 .filaments { justify-content: flex-start; gap: 6px; }
+.bpx-go { display: flex; flex-wrap: wrap; gap: 8px; }
+.bpx-options { display: flex; flex-direction: column; gap: 2px; }
+.bpx-chip {
+    display: inline-block; padding: 1px 8px; border-radius: 999px;
+    font-size: var(--lumo-font-size-xs); font-weight: 600; white-space: nowrap;
+    background: var(--lumo-contrast-10pct); color: var(--lumo-secondary-text-color);
+}
+.bpx-chip[data-tone="ok"] { background: rgba(46, 160, 67, .18); color: var(--lumo-success-text-color); }
+.bpx-chip[data-tone="warn"] { background: rgba(232, 163, 61, .18); color: var(--lumo-warning-text-color, #e8a33d); }
+.bpx-chip[data-tone="off"] { background: rgba(229, 72, 77, .16); color: var(--lumo-error-text-color); }
+
+/* ---- Mappings v2: one filtered list ---- */
+.mappings-view { gap: 10px; }
+.mappings-view > * { align-self: stretch; }
+.mp-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.mp-title h3 { margin: 0; }
+.mp-title vaadin-button { margin-left: auto; }
+.mp-dim { color: var(--lumo-secondary-text-color); font-size: var(--lumo-font-size-s); }
+.mp-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mp-filter {
+    --lumo-button-size: 30px;
+    border-radius: 999px;
+    font-size: var(--lumo-font-size-s);
+    background: var(--lumo-contrast-5pct);
+    color: var(--lumo-body-text-color);
+    border: 1px solid var(--lumo-contrast-10pct);
+    margin: 0;
+}
+.mp-filter[data-tone="warn"] { color: var(--lumo-warning-text-color, #e8a33d); }
+.mp-filter[data-on="true"] { background: var(--lumo-primary-color-10pct); border-color: var(--lumo-primary-color); color: var(--lumo-primary-text-color); }
+.mp-search { margin-left: auto; width: min(100%, 280px); padding: 0; }
+.mp-select { width: auto; min-width: 150px; padding: 0; }
+.mp-list { display: flex; flex-direction: column; gap: 8px; }
+.mp-row {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1.3fr) minmax(0, 1.2fr) auto;
+    gap: 8px 14px;
+    align-items: start;
+    padding: 10px 12px;
+    border: 1px solid var(--lumo-contrast-10pct);
+    border-radius: 10px;
+    background: var(--lumo-contrast-5pct);
+}
+.mp-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mp-name { font-weight: 600; overflow-wrap: anywhere; }
+.mp-where { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--lumo-font-size-s); }
+.mp-parts { min-width: 0; }
+.mp-act { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.mp-badge {
+    font-size: var(--lumo-font-size-xs); font-weight: 700; padding: 0 6px; border-radius: 4px;
+    border: 1px solid currentColor;
+}
+.mp-badge[data-m="etsy"] { color: #f1641e; }
+.mp-badge[data-m="ebay"] { color: #3665f3; }
+.mp-chip {
+    display: inline-block; padding: 0 8px; border-radius: 999px; font-size: var(--lumo-font-size-xs); font-weight: 600;
+    background: var(--lumo-contrast-10pct); color: var(--lumo-secondary-text-color);
+}
+.mp-chip[data-tone="ok"] { background: rgba(46, 160, 67, .18); color: var(--lumo-success-text-color); }
+.mp-chip[data-tone="warn"] { background: rgba(232, 163, 61, .18); color: var(--lumo-warning-text-color, #e8a33d); }
+@media (max-width: 900px) {
+    .mp-row { grid-template-columns: 48px minmax(0, 1fr); }
+    .mp-parts, .mp-act { grid-column: 1 / -1; }
+    .mp-act { justify-content: flex-start; }
+    .mp-search { margin-left: 0; width: 100%; }
+    .mp-select { flex: 1 1 140px; }
+}
+
+/* HELD badge (2026-11-22) - a hold shows on every printer view, printing or not (HoldUi). */
+.hold-badge {
+    display: inline-block;
+    margin-left: 0.5em;
+    padding: 0 0.6em;
+    border-radius: 99px;
+    background: var(--lumo-error-color, #d0342c);
+    color: #fff;
+    font-size: 0.75em;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    line-height: 1.7;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+/* Over a camera picture: top-right, opposite the state pill. */
+.hold-badge.hold-overlay {
+    position: absolute;
+    top: 3cqw;
+    right: 3cqw;
+    margin: 0;
+    font-size: max(11px, 2.9cqw);
+    pointer-events: auto;
+    z-index: 2;
+}
+
+
+/* ---------------------------------------------------------------------------------------------------------------
+   Production schedule (Automation page, under the dispatch pool) - ScheduleChart.java
+   --------------------------------------------------------------------------------------------------------------- */
+.schedule {
+    margin-top: var(--lumo-space-m);
+    padding: var(--lumo-space-s) var(--lumo-space-m) var(--lumo-space-m);
+    border-radius: 12px;
+    background: var(--lumo-contrast-5pct);
+    min-width: 0;
+}
+.schedule-head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    margin-bottom: var(--lumo-space-s);
+}
+.schedule-head h4 {
+    margin: 0;
+}
+.schedule-legend {
+    margin-left: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    font-size: var(--lumo-font-size-xs);
+    color: var(--lumo-secondary-text-color);
+}
+.schedule-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.schedule-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    display: inline-block;
+}
+.schedule-grid {
+    display: grid;
+    grid-template-columns: minmax(90px, 130px) 1fr;
+    row-gap: 0;
+    min-width: 0;
+}
+.schedule-corner {
+    font-size: var(--lumo-font-size-s);
+    font-weight: 600;
+    color: var(--lumo-secondary-text-color);
+    align-self: end;
+    padding-bottom: 6px;
+}
+.schedule-ruler {
+    position: relative;
+    height: 30px;
+    border-bottom: 1px solid var(--lumo-contrast-10pct);
+}
+.schedule-tick {
+    position: absolute;
+    top: 2px;
+    transform: translateX(-2px);
+    font-size: var(--lumo-font-size-xs);
+    color: var(--lumo-secondary-text-color);
+    white-space: nowrap;
+}
+.schedule-tick.end {
+    transform: translateX(-100%);
+}
+.schedule-now-flag {
+    position: absolute;
+    bottom: -9px;
+    transform: translateX(-50%);
+    z-index: 2;
+    background: var(--lumo-success-color);
+    color: #fff;
+    font-size: var(--lumo-font-size-xxs);
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 4px;
+    white-space: nowrap;
+}
+.schedule-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: var(--lumo-font-size-s);
+    min-width: 0;
+    border-bottom: 1px solid var(--lumo-contrast-5pct);
+}
+.schedule-name vaadin-icon {
+    width: 16px;
+    height: 16px;
+    color: var(--lumo-secondary-text-color);
+    flex-shrink: 0;
+}
+.schedule-note {
+    font-weight: 400;
+    font-size: var(--lumo-font-size-xxs);
+    color: var(--lumo-warning-text-color, #e8a33d);
+    white-space: nowrap;
+}
+.schedule-lane {
+    position: relative;
+    height: 44px;
+    border-bottom: 1px solid var(--lumo-contrast-5pct);
+    overflow: hidden;
+}
+.schedule-gridline {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--lumo-contrast-5pct);
+}
+.schedule-now {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    border-left: 1px dashed var(--lumo-success-color);
+    z-index: 1;
+}
+.schedule-bar {
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    border-radius: 7px;
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
+    font-size: var(--lumo-font-size-s);
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    box-sizing: border-box;
+    border-right: 3px solid transparent;
+    cursor: default;
+}
+.schedule-bar > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.schedule-bar.clipped-left {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+}
+.schedule-bar.clipped-right {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+.schedule-bar.printing, .schedule-dot.printing {
+    background: var(--lumo-success-color-10pct, rgba(46, 160, 67, 0.15));
+    color: var(--lumo-success-text-color);
+}
+.schedule-dot.printing { background: var(--lumo-success-color); }
+.schedule-bar.paused {
+    background: rgba(232, 163, 61, 0.18);
+    color: var(--lumo-warning-text-color, #c77d12);
+}
+.schedule-dot.paused { background: #e8a33d; }
+.schedule-bar.waiting {
+    background: var(--lumo-primary-color-10pct);
+    color: var(--lumo-primary-text-color);
+}
+.schedule-dot.waiting { background: var(--lumo-primary-color-50pct); }
+.schedule-bar.planned {
+    background: repeating-linear-gradient(135deg, var(--lumo-contrast-5pct) 0 7px, var(--lumo-contrast-10pct) 7px 14px);
+    color: var(--lumo-body-text-color);
+}
+.schedule-dot.planned { background: var(--lumo-contrast-30pct); }
+.schedule-idle {
+    position: absolute;
+    left: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: var(--lumo-font-size-xs);
+    color: var(--lumo-secondary-text-color);
+}
+.schedule-unplaced {
+    margin-top: var(--lumo-space-s);
+    font-size: var(--lumo-font-size-s);
+    color: var(--lumo-warning-text-color, #e8a33d);
+}
+.schedule-foot {
+    margin-top: var(--lumo-space-s);
+    font-size: var(--lumo-font-size-xs);
+    color: var(--lumo-secondary-text-color);
+}
+
+/* The schedule on the Overview: under the cameras, sized in wall units, folded by its title row. */
+.wall-schedule {
+    flex: none;
+    margin-top: 0;
+    padding: calc(var(--wall-u) * 0.5) calc(var(--wall-u) * 1) calc(var(--wall-u) * 0.6);
+    border-radius: calc(var(--wall-u) * 0.7);
+}
+.wall-schedule .schedule-head {
+    margin-bottom: calc(var(--wall-u) * 0.3);
+}
+.wall-schedule .schedule-head h4 {
+    font-size: calc(var(--wall-u) * 1.1);
+}
+.wall-schedule .schedule-legend,
+.wall-schedule .schedule-tick,
+.wall-schedule .schedule-corner {
+    font-size: calc(var(--wall-u) * 0.8);
+}
+.wall-schedule .schedule-name,
+.wall-schedule .schedule-bar {
+    font-size: calc(var(--wall-u) * 0.9);
+}
+.wall-schedule .schedule-lane {
+    height: calc(var(--wall-u) * 2.4);
+}
+.wall-schedule .schedule-bar {
+    top: calc(var(--wall-u) * 0.3);
+    bottom: calc(var(--wall-u) * 0.3);
+}
+.wall-schedule .schedule-ruler {
+    height: calc(var(--wall-u) * 1.7);
+}
+.wall-schedule .schedule-grid {
+    grid-template-columns: calc(var(--wall-u) * 9) 1fr;
+}
+.schedule-chevron {
+    display: none;
+}
+.schedule.collapsible .schedule-head {
+    cursor: pointer;
+    user-select: none;
+    margin-bottom: 0;
+}
+.schedule.collapsible .schedule-head h4 {
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
+}
+.schedule.collapsible .schedule-chevron {
+    display: inline-block;
+    color: var(--lumo-secondary-text-color);
+    transition: transform 150ms ease;
+}
+.schedule.collapsible[collapsed] .schedule-chevron {
+    transform: rotate(-90deg);
+}
+.schedule.collapsible:not([collapsed]) .schedule-head {
+    margin-bottom: calc(var(--wall-u, 8px) * 0.3);
+}
+.schedule.collapsible[collapsed] .schedule-grid,
+.schedule.collapsible[collapsed] .schedule-unplaced,
+.schedule.collapsible[collapsed] .schedule-legend {
+    display: none;
+}
+
+/* AI settings - Model tab: picker, test bench, past runs */
+.model-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--lumo-space-s) var(--lumo-space-m);
+    margin: var(--lumo-space-s) 0;
+}
+.model-checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--lumo-space-m);
+}
+.model-progress {
+    display: flex;
+    align-items: center;
+    gap: var(--lumo-space-m);
+    min-height: 1.6em;
+    margin: var(--lumo-space-xs) 0 var(--lumo-space-s);
+}
+.model-progress vaadin-progress-bar {
+    margin: 0;
+}
+.model-progress .bp-mut {
+    font-size: var(--lumo-font-size-s);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.model-run-detail {
+    font-size: var(--lumo-font-size-s);
+    color: var(--lumo-secondary-text-color);
+    padding: var(--lumo-space-xs) var(--lumo-space-m);
+    word-break: break-word;
+}
+
+/* ---- AI checks (2026-12-21) ---- */
+.ai-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 24px;
+    width: 100%;
+}
+
+.ai-top h3 {
+    margin: 0;
+}
+
+.ai-top .ai-settings-section {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+}
+
+.ai-top .ai-settings-section h4 {
+    display: none;
+}
+
+/* One card per printer: live picture with the region on it, reading, photos */
+.bed-photos {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+    gap: var(--lumo-space-m);
+    align-items: start;
+}
+
+.bed-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 14px;
+    border-radius: 12px;
+    background: var(--lumo-contrast-5pct);
+}
+
+.bed-card h3 {
+    margin: 0;
+}
+
+.region-editor {
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    border-radius: 8px;
+    background: var(--lumo-contrast-10pct);
+}
+
+.region-pic {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+}
+
+/* Stretched, not cropped: the region is fractions of the whole picture */
+.region-pic img,
+.region-pic .live-view {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    object-fit: fill;
+}
+
+.region-box {
+    position: absolute;
+    box-sizing: border-box;
+    border: 2px solid var(--lumo-primary-color);
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+    cursor: move;
+    touch-action: none;
+}
+
+.region-handle {
+    position: absolute;
+    width: 28px;
+    height: 28px;
+    background: radial-gradient(circle, #fff 0 5px, var(--lumo-primary-color) 5px 8px, transparent 8px);
+    touch-action: none;
+}
+
+.region-handle.nw { left: -4px; top: -4px; cursor: nwse-resize; }
+.region-handle.ne { right: -4px; top: -4px; cursor: nesw-resize; }
+.region-handle.sw { left: -4px; bottom: -4px; cursor: nesw-resize; }
+.region-handle.se { right: -4px; bottom: -4px; cursor: nwse-resize; }
+
+.bed-card-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    font-size: var(--lumo-font-size-s);
+}
+
+.bed-card-row vaadin-button {
+    margin: 0;
+}
+
+.bed-card-reading {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+}
+
+.bed-card-reading .bed-card-big {
+    flex: none;
+}
+
+.bed-card-pics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    font-size: var(--lumo-font-size-xs);
+}
+
+.bed-card-pics img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 6px;
+    background: #000;
+    object-fit: contain;
+}
+
+.bed-card-heights {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+}
+
+.bed-card-heights[hidden] {
+    display: none;
+}
+
+.bed-card-heights > div {
+    position: relative;
+    flex: none;
+}
+
+.bed-card-heights img {
+    display: block;
+    width: 150px;
+    aspect-ratio: 16 / 9;
+    border-radius: 6px;
+    object-fit: cover;
+}
+
+.bed-card-heights vaadin-button {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    margin: 0;
+    min-width: 0;
+    width: 24px;
+    height: 24px;
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+}
+
+/* ---- Orders: one line per order (2026-12-21) ---- */
+.order-card {
+    min-width: 0;
+    border-radius: 10px;
+    background: var(--lumo-contrast-5pct);
+}
+
+.order-head {
+    display: flex;
+    align-items: center;
+    gap: 6px 14px;
+    padding: 10px 14px;
+}
+
+.order-pill {
+    flex: none;
+    min-width: 116px;
+    padding: 3px 10px;
+    border-radius: 7px;
+    box-sizing: border-box;
+    background: var(--lumo-contrast-10pct);
+    font-size: var(--lumo-font-size-xs);
+    font-weight: 600;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.order-pill.bad { background: var(--lumo-error-color-10pct); color: var(--lumo-error-text-color); }
+.order-pill.ok { background: var(--lumo-success-color-10pct); color: var(--lumo-success-text-color); }
+.order-pill.warn { background: rgba(232, 163, 61, 0.16); color: var(--lumo-warning-text-color, #8a5300); }
+
+.order-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.order-what {
+    display: block;
+    overflow: hidden;
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.order-sub {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    color: var(--lumo-secondary-text-color);
+    font-size: var(--lumo-font-size-s);
+}
+
+.order-note-flag {
+    color: var(--lumo-warning-text-color, #8a5300);
+    font-weight: 600;
+}
+
+.order-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+}
+
+.order-actions vaadin-button {
+    margin: 0;
+}
+
+.order-ship {
+    padding: 4px 12px;
+    border-radius: var(--lumo-border-radius-m);
+    background: var(--lumo-contrast-10pct);
+    font-size: var(--lumo-font-size-s);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.order-detail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lumo-space-s);
+    min-width: 0;
+    padding: 0 14px 12px;
+}
+
+/* The author display beats the hidden attribute Vaadin sets */
+.order-detail[hidden] {
+    display: none;
+}
+
+.order-note {
+    padding: var(--lumo-space-xs) var(--lumo-space-s);
+    border-radius: 6px;
+    background: rgba(232, 163, 61, 0.14);
+    white-space: pre-wrap;
+}
+
+@media (max-width: 700px) {
+    .order-head {
+        flex-wrap: wrap;
+    }
+
+    .order-text {
+        flex: 1 1 100%;
+        order: 2;
+    }
+
+    .order-what {
+        white-space: normal;
+    }
+
+    .order-actions {
+        order: 3;
+        width: 100%;
+    }
+
+    .order-actions > * {
+        flex: 1;
+        text-align: center;
+    }
+}
+
+/* ---- Print: two columns where there is room (2026-12-21) ---- */
+.print-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--lumo-space-l);
+    align-items: start;
+    width: 100%;
+}
+
+.print-library,
+.ship-orders {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lumo-space-s);
+    min-width: 0;
+}
+
+.ship-orders {
+    width: 100%;
+}
+
+.ship-head,
+.ship-pickup {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+}
+
+.ship-head {
+    justify-content: space-between;
+}
+
+.ship-pickup > span {
+    color: var(--lumo-secondary-text-color);
+    font-size: var(--lumo-font-size-s);
+}
+
+@media (max-width: 600px) {
+    .ship-pickup > span {
+        flex-basis: 100%;
+    }
+}
+
+.batchprint-view.bpx-panel {
+    display: none;
+}
+
+@media (min-width: 1250px) {
+    .print-columns {
+        grid-template-columns: minmax(0, 1.1fr) minmax(500px, 0.9fr);
+    }
+
+    .batchprint-view.bpx-panel {
+        display: block;
+        position: sticky;
+        top: 8px;
+        height: auto;
+        max-height: calc(100vh - 84px);
+        min-width: 0;
+        padding: 0;
+        overflow-y: auto;
+    }
+
+    /* The buttons stay in sight however many printers are listed */
+    .bpx-panel .bpx-steps > .bpx-step:nth-child(2) {
+        position: sticky;
+        bottom: 0;
+        z-index: 2;
+        background: var(--lumo-base-color);
+    }
+
+    .bpx-panel .bpx-go-hint {
+        display: none;
+    }
+
+    .bpx-panel .bpx-steps {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .bpx-panel .bpx-steps > .bpx-step:nth-child(2) { order: 3; }
+    .bpx-panel .bpx-steps > .bpx-step:nth-child(3) { order: 2; }
+
+    .print-open {
+        display: none;
+    }
+}
+
+/* ---- Listings: put away what is never printed; Alerts in groups (2026-12-21) ---- */
+.mp-hide-all {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: var(--lumo-contrast-5pct);
+}
+
+.mp-hide-all[hidden] {
+    display: none;
+}
+
+.mp-hide-names {
+    max-height: 40vh;
+    overflow-y: auto;
+    padding: 0 var(--lumo-space-m);
+    font-size: var(--lumo-font-size-s);
+}
+
+.alert-groups {
+    margin-top: var(--lumo-space-s);
+    columns: 2 340px;
+    column-gap: var(--lumo-space-l);
+}
+
+.alert-group {
+    break-inside: avoid;
+    padding-bottom: var(--lumo-space-m);
+}
+
+.alert-group > div {
+    display: flex;
+    flex-direction: column;
+    padding: 3px 0;
+}
+
+.alert-desc {
+    margin-left: 1.9em;
+    color: var(--lumo-secondary-text-color);
+    font-size: var(--lumo-font-size-s);
+}
+
+/* Library and stock rows on a phone: name on its own line, the rest under it */
+@media (max-width: 700px) {
+    .part-head {
+        grid-template-columns: 56px minmax(0, 1fr) !important;
+    }
+
+    .part-head > :nth-child(n+3) {
+        grid-column: 2;
+        text-align: left !important;
+    }
+
+    .inv-head {
+        display: none !important;
+    }
+
+    .inv-row {
+        grid-template-columns: auto minmax(0, 1fr) !important;
+    }
+
+    .inv-box {
+        min-width: 0 !important;
+    }
+
+    .inv-row > :nth-child(3) {
+        grid-column: 1 / -1;
+    }
+
+    .inv-row > :nth-child(4) {
+        align-self: center;
+    }
+
+    .inv-row > :nth-child(5) {
+        justify-self: end;
+    }
+}
+
+/* ---- Live camera player (LivePlayer), on every page that shows one ---- */
+.live-view {
+    position: relative;
+}
+
+.camera-card .live-view,
+.wall-cam-stream.live-view,
+.region-pic .live-view,
+.dashboard-printer.dash-v2 .image > .live-view {
+    position: absolute;
+    inset: 0;
+}
+
+/* Until there is a picture, and again when it is lost */
+.live-status {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    color: #bbb;
+    font-size: var(--lumo-font-size-s);
+    pointer-events: none;
+}
+
+/* ---- Settings: App settings and Printers (the .env editor) ---- */
+.settings-page > *:not(.page-tabs) {
+    max-width: 960px;
+}
+
+.settings-page > h3 {
+    margin: 0;
+}
+
+.settings-page > p {
+    margin: 0;
+}
+
+.settings-page > .settings-search {
+    width: min(100%, 360px);
+}
+
+.settings-groups {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lumo-space-s);
+    width: 100%;
+}
+
+.settings-group {
+    margin: 0;
+    padding: 0 var(--lumo-space-m);
+    box-sizing: border-box;
+    background: var(--lumo-contrast-5pct);
+    border-radius: var(--lumo-border-radius-l);
+}
+
+.settings-group-body {
+    width: 100%;
+}
+
+.setting-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--lumo-space-xs) var(--lumo-space-m);
+    padding: var(--lumo-space-s) 0;
+    border-top: 1px solid var(--lumo-contrast-10pct);
+}
+
+.setting-row:first-child {
+    border-top: none;
+}
+
+.setting-text {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 280px;
+    min-width: 0;
+}
+
+.setting-label {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.setting-help {
+    color: var(--lumo-secondary-text-color);
+    font-size: var(--lumo-font-size-s);
+    overflow-wrap: anywhere;
+}
+
+.setting-key {
+    color: var(--lumo-tertiary-text-color);
+    font-family: monospace;
+    font-size: var(--lumo-font-size-xs);
+    overflow-wrap: anywhere;
+}
+
+.setting-fixed,
+.setting-note {
+    color: var(--lumo-warning-text-color, #e8a33d);
+    font-size: var(--lumo-font-size-s);
+}
+
+.setting-input {
+    flex: 0 1 280px;
+    min-width: 0;
+}
+
+.setting-actions {
+    display: flex;
+    gap: var(--lumo-space-s);
+}
+
+.preset-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--lumo-space-s);
+}
+
+.preset-row vaadin-integer-field {
+    width: 96px;
+}
+
+.restart-panel,
+.settings-save-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--lumo-space-s) var(--lumo-space-m);
+    width: 100%;
+    box-sizing: border-box;
+    padding: var(--lumo-space-s) var(--lumo-space-m);
+    border-radius: var(--lumo-border-radius-l);
+}
+
+/* display: flex above would otherwise win over Vaadin's hidden attribute */
+.restart-panel[hidden],
+.settings-save-bar[hidden],
+.setting-row[hidden] {
+    display: none;
+}
+
+.restart-panel {
+    background: var(--lumo-primary-color-10pct);
+}
+
+.restart-panel > span,
+.settings-save-bar > span {
+    flex: 1 1 200px;
+}
+
+.settings-save-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: var(--lumo-base-color);
+    border: 1px solid var(--lumo-contrast-20pct);
+}

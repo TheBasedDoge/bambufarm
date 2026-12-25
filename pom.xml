@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>com.tfyre.bambu</groupId>
+    <artifactId>bambu-parent</artifactId>
+    <version>1.8.0</version>
+    <packaging>pom</packaging>
+    <modules>
+        <module>common</module>
+        <module>bambu</module>
+        <module>server</module>
+    </modules>
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+        <maven.compiler.release>21</maven.compiler.release>
+        <maven.compiler.parameters>true</maven.compiler.parameters>
+        <maven.deploy.skip>true</maven.deploy.skip>
+
+        <failOnMissingWebXml>false</failOnMissingWebXml>
+        <vaadin.version>25.4.1</vaadin.version>
+        <quarkus.version>3.40.2.1</quarkus.version>
+        <compiler-plugin.version>3.14.1</compiler-plugin.version>
+        <jna.version>5.18.1</jna.version>
+        <commons-net.version>3.12.0</commons-net.version>
+        <jandex-maven-plugin.version>3.5.3</jandex-maven-plugin.version>
+
+        <jaxb2-maven-plugin.version>4.0.0</jaxb2-maven-plugin.version>
+        <jaxb-xjc.version>4.0.6</jaxb-xjc.version>
+        <jaxb2-fluent-api.version>3.0</jaxb2-fluent-api.version>
+        <jaxb2-default-value.version>1.1</jaxb2-default-value.version>
+    </properties>
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.quarkus</groupId>
+                <artifactId>quarkus-bom</artifactId>
+                <version>${quarkus.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>io.quarkus.platform</groupId>
+                <artifactId>quarkus-camel-bom</artifactId>
+                <version>${quarkus.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>com.vaadin</groupId>
+                <artifactId>vaadin-bom</artifactId>
+                <type>pom</type>
+                <scope>import</scope>
+                <version>${vaadin.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.vaadin</groupId>
+                <artifactId>vaadin-quarkus-extension</artifactId>
+                <version>${vaadin.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.tfyre.quarkus</groupId>
+                <artifactId>quarkus-common-vaadin</artifactId>
+                <version>${vaadin-common}</version>
+            </dependency>            
+
+
+            <!-- Due to critical nature of OSHI jna usage, set to dependency management to help influence usage -->
+            <dependency>
+                <groupId>net.java.dev.jna</groupId>
+                <artifactId>jna</artifactId>
+                <version>${jna.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>net.java.dev.jna</groupId>
+                <artifactId>jna-platform</artifactId>
+                <version>${jna.version}</version>
+            </dependency>
+
+
+            <dependency>
+                <groupId>commons-net</groupId>
+                <artifactId>commons-net</artifactId>
+                <version>${commons-net.version}</version>
+            </dependency>            
+            <!-- 2026-11-18 security audit: pinned past what the BOMs bring.
+                 guava: CVE-2026-102554 (unbounded allocation deserializing Compact* collections), fixed 33.7.2.
+                 spring-data-commons (pulled in by Vaadin's combo box for Sort/Pageable): four DoS advisories,
+                 fixed in 3.5.12 - same minor line. Drop these once the BOMs catch up. -->
+            <dependency>
+                <groupId>com.google.guava</groupId>
+                <artifactId>guava</artifactId>
+                <version>33.7.2-jre</version>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.data</groupId>
+                <artifactId>spring-data-commons</artifactId>
+                <version>3.5.12</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>io.quarkus</groupId>
+                    <artifactId>quarkus-maven-plugin</artifactId>
+                    <version>${quarkus.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>io.smallrye</groupId>
+                    <artifactId>jandex-maven-plugin</artifactId>
+                    <version>${jandex-maven-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <version>${compiler-plugin.version}</version>
+                </plugin>
+                <!--
+                    Pinned rather than left to Maven's default: whether the tests run at all depends on the
+                    surefire version, since only 3.x discovers JUnit 5 without extra providers. A silently
+                    skipped suite is worse than no suite - it reads as passing.
+
+                    3.5.x specifically, not 3.2.x: the Quarkus BOM brings JUnit Platform 1.13, and the older
+                    surefire builds its provider against an earlier platform API - the mismatch shows up as
+                    "failed to discover tests", i.e. a green build that ran nothing.
+                -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>3.5.6</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>jaxb2-maven-plugin</artifactId>
+                    <version>${jaxb2-maven-plugin.version}</version>
+                    <dependencies>
+                        <dependency>
+                            <!-- fixed https://github.com/eclipse-ee4j/jaxb-ri/pull/1504 -->
+                            <groupId>com.sun.xml.bind</groupId>
+                            <artifactId>jaxb-xjc</artifactId>
+                            <version>${jaxb-xjc.version}</version>
+                        </dependency>
+                        <dependency>
+                            <groupId>org.jvnet.jaxb2_commons</groupId>
+                            <artifactId>jaxb2-fluent-api</artifactId>
+                            <version>${jaxb2-fluent-api.version}</version>
+                        </dependency>                    
+                        <dependency>
+                            <groupId>org.jvnet.jaxb2_commons</groupId>
+                            <artifactId>jaxb2-default-value</artifactId>
+                            <version>${jaxb2-default-value.version}</version>
+                        </dependency>                    
+                    </dependencies>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+        <plugins>
+            <plugin>
+                <groupId>io.smallrye</groupId>
+                <artifactId>jandex-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>make-index</id>
+                        <goals>
+                            <goal>jandex</goal>
+                        </goals>
+                    </execution>
+                </executions>            
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <source>${maven.compiler.source}</source>
+                    <target>${maven.compiler.target}</target>
+                    <showDeprecation>true</showDeprecation>
+                    <compilerArgs>
+                        <!-- 
+                        Disable due to quarkus hot reload: java.lang.IllegalArgumentException: error: invalid flag: 1000
+                        https://github.com/quarkusio/quarkus/issues/26755                        
+                        <arg>-Xmaxerrs</arg>
+                        <arg>1000</arg>-->
+                        <arg>-Xlint:all,-path,-serial</arg>
+                    </compilerArgs>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

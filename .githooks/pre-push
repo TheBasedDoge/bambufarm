@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Stops a push that would upload private data. Looks at every file and message in every commit that the other side
+# doesn't have yet, not only at the newest files, because old commits are uploaded too.
+root="$(git rev-parse --show-toplevel)"; remote="$1"; list="$(mktemp)"; trap 'rm -f "$list"' EXIT
+while read -r _ new _ old; do
+  [[ "$new" =~ ^0+$ ]] && continue
+  have=(--not "--remotes=$remote"); [[ ! "$old" =~ ^0+$ ]] && git cat-file -e "$old" 2>/dev/null && have+=("$old")
+  git rev-list --objects "$new" "${have[@]}" >> "$list" || exit 1
+done
+[[ -s "$list" ]] || exit 0
+echo "Checking $(wc -l < "$list") new objects for private data..."
+"$root/tools/private-check.sh" --objects < "$list" && exit 0
+echo; echo "Push stopped. Nothing was uploaded."
+exit 1

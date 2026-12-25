@@ -1,0 +1,5 @@
+# A made-up token in a test, not a real one
+[extend]
+useDefault = true
+[[allowlists]]
+regexes = ["0123456789abcdef0123456789abcdef"]

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Stops a commit that holds a key, an access code or anything else from the live farm's settings and data.
+root="$(git rev-parse --show-toplevel)"
+"$root/tools/private-check.sh" --staged; r=$?
+[[ $r == 0 ]] && exit 0
+[[ $r == 1 ]] && { echo; echo "Commit stopped: take the above out first."; exit 1; }
+echo "Commit allowed, but it was only checked for key shapes. The check before a push is stricter."

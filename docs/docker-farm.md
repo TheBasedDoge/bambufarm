@@ -1,0 +1,95 @@
+# Docker farm
+
+Three containers run the farm: `bambuweb` (the app), `nginx` (HTTPS, on port 8081) and `mediamtx` (the camera relay for X1 and H2 printers). The scripts here are for Windows with Docker Desktop. The default farm folder is `C:\Bambu-Farm-Data\bambu-liveview`.
+
+| In the farm folder | What it is |
+|---|---|
+| `data\` | Everything the app remembers: `.env` (settings), orders, queue, history, library, sign-ins |
+| `bambu-web.jar`, `BUILD.txt` | The app, and which build it is |
+| `compose.yml`, `reverse-proxy.conf` | The containers and the web server |
+| `cert.pem`, `key.pem` | The HTTPS certificate |
+| `mediamtx.yml`, `mediamtx.env`, `printers.env`, `printers.list` | The camera relay. The last two hold access codes |
+| `update-backups\` | Copies made before each update |
+
+## Install
+
+Unzip `BambuFarm-Server-<version>.zip` and double-click **Install BambuFarm server**. It offers two choices.
+
+- **New farm.** It asks for a password (8 characters or more), makes a self-signed certificate, starts the containers and puts the update shortcuts on the desktop. Add printers in the app afterwards.
+- **Move a farm.** It copies an existing farm folder from another computer, a share or a USB disk. See [Moving](#move-to-another-computer).
+
+It never writes into a farm that is already there.
+
+## X1 and H2 cameras
+
+These cameras go through the relay, which has its own list of printers:
+
+1. On the printer, switch on **LAN Mode Liveview**, then restart the printer.
+2. In the app, under **Settings > Printers**, switch on **Live video through the camera relay** for it, and restart the app.
+3. In PowerShell, in the unzipped kit or the project folder, run `.\install-live.ps1 -Cameras`.
+
+Run step 3 again when you add such a printer, change its access code, or lose its picture after a firmware update. The printer then has a new certificate, and the relay only accepts the one it knows. P1 and A1 cameras need none of this.
+
+Live video uses port 8189 (TCP and UDP) as well as 8081. If only live video fails, check that `MTX_WEBRTCADDITIONALHOSTS` in `mediamtx.env` lists the address you open the farm at.
+
+## Update and undo
+
+Double-click **Set up one-click update** once. It puts two shortcuts on the desktop.
+
+**Update BambuFarm**
+
+1. shows the installed and new version, and asks;
+2. builds and tests the new version while the farm keeps running. With a kit there is nothing to build;
+3. checks what is printing, and offers to wait if a print has 15 minutes or less to go;
+4. backs up the app, settings, certificates and data files to `update-backups\`;
+5. installs the new version and checks that it answers. If it doesn't, the old one goes back.
+
+The newest five backups are kept. They contain `.env` and the certificate key, so keep them as safe as the farm folder.
+
+**Undo BambuFarm update** returns to the version before. Orders, history and settings stay as they are now.
+
+To update a computer that only has a kit, unzip the newer kit, double-click **Set up one-click update** in it, then use the shortcut.
+
+## Move to another computer
+
+1. Turn the old farm off and keep it off: run `docker compose down` in its folder. Two farms on the same printers both take orders and both start prints.
+2. On the new computer, run the installer, choose to move a farm, and point it at the old folder.
+3. In `data\.env`, check addresses that may have changed, above all `bambu.ollama.url`. Ollama isn't part of the farm folder.
+4. If you use it, set up the heartbeat task again on the new computer.
+
+## HTTPS
+
+A new farm has a self-signed certificate, so each browser warns once. To use your own, replace `cert.pem` and `key.pem` in the farm folder (PEM format, with the full chain in `cert.pem`) and run `docker compose restart nginx`. Nothing in this setup renews a certificate. The daily digest warns 21 days before it expires, if the app can read it (`bambu.mcp.tls-check`).
+
+Browsers need HTTPS to show notifications and to install the farm as an app. The farm's web server also marks its sign-in cookies as HTTPS-only, so signing in from another device doesn't work over plain HTTP.
+
+## Backups
+
+The app writes one zip a day with its data files and keeps the last 14, by default in `data\backups`. Set **Backup folder** to another drive to survive a lost disk.
+
+- **In the nightly zip:** queues, mappings, stock, orders, history and shop sign-ins.
+- **Not in it:** `.env`, the print library and the thumbnail projects. Back up the whole `data\` folder for those.
+- **Download backup** under **Settings > Printer connections** includes the print library, but not `.env`.
+
+## Keep it running
+
+Docker restarts a container that stops, but not one that hangs. `heartbeat.ps1` can check the farm and restart what doesn't answer. Try it first with `.\heartbeat.ps1 -WhatIf`, which changes nothing. Then, from an administrator prompt:
+
+```powershell
+schtasks /create /tn "BambuFarm heartbeat" /sc minute /mo 5 /rl HIGHEST `
+    /tr "powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\path\to\heartbeat.ps1"
+```
+
+It acts after three failed checks in a row, and not during a print unless you add `-IgnorePrinting`. It sends no alert: a farm that is down can't report itself.
+
+## Time zone
+
+The installer sets `TZ` for the app in `compose.yml`. Without it, the app counts days in UTC: "done today" resets in the evening and the daily digest arrives at the wrong hour.
+
+## Larger uploads
+
+A new farm's app accepts files up to 300 MB, but the web server in front stops at 20 MB. To upload bigger files, raise `client_max_body_size` in `reverse-proxy.conf` and run `docker compose restart nginx`.
+
+## Setting it up by hand
+
+On Linux, or without the scripts, use the examples in [`docker/bambu-liveview`](../docker/bambu-liveview/README.md).
