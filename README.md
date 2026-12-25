@@ -4,9 +4,9 @@ Run your Bambu Lab printers from one web page: watch them, queue prints, and tur
 
 BambuFarm is a fork of [TFyre/bambu-farm](https://github.com/TFyre/bambu-farm), which provides the printer connection, dashboard and batch printing it is built on. The order handling, automation, camera checks, stock and Windows installer were added here.
 
-![The Printers page, with four demo printers](docs/images/printers.jpg)
+![The Overview page: live cameras, open orders and the production schedule](docs/images/overview.jpg)
 
-*Demo data. With cameras connected, each card shows the live picture.*
+*The camera pictures come from real printers. The orders, buyers, products and numbers in all pictures are made up.*
 
 ## What it does
 
@@ -27,6 +27,41 @@ BambuFarm is a fork of [TFyre/bambu-farm](https://github.com/TFyre/bambu-farm), 
 | H2D | `h2d` | Through the camera relay |
 
 The relay comes with both versions below. Day to day, BambuFarm has run with P1S, P1P and H2D printers. It hasn't been tried with a real X1 or A1 printer yet.
+
+## A look around
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="docs/images/printers.jpg"><img src="docs/images/printers.jpg" alt="Printers page"></a><br><b>Printers</b>: Live picture, temperatures, AMS and controls for every printer</td>
+<td width="50%" valign="top"><a href="docs/images/orders.jpg"><img src="docs/images/orders.jpg" alt="Orders page"></a><br><b>Orders</b>: Etsy and eBay orders in one list, from not queued to ready to ship</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/images/automation.jpg"><img src="docs/images/automation.jpg" alt="Automation page"></a><br><b>Automation</b>: What waits, what prints next, and when each printer is free</td>
+<td width="50%" valign="top"><a href="docs/images/files.jpg"><img src="docs/images/files.jpg" alt="Print page"></a><br><b>Print</b>: The file library, with a slice per printer type</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/images/ai-checks.jpg"><img src="docs/images/ai-checks.jpg" alt="AI checks page"></a><br><b>AI checks</b>: What the camera check saw on each printer, and why</td>
+<td width="50%" valign="top"><a href="docs/images/listings.jpg"><img src="docs/images/listings.jpg" alt="Listings page"></a><br><b>Listings</b>: Which files each Etsy or eBay listing needs</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/images/inventory.jpg"><img src="docs/images/inventory.jpg" alt="Stock page"></a><br><b>Stock</b>: Finished pieces on hand, used before anything new is printed</td>
+<td width="50%" valign="top"><a href="docs/images/spools.jpg"><img src="docs/images/spools.jpg" alt="Spools page"></a><br><b>Spools</b>: How much filament is left on each spool</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/images/thumbnails.jpg"><img src="docs/images/thumbnails.jpg" alt="Thumbnail Generator page"></a><br><b>Thumbnail Generator</b>: Listing images with Etsy and eBay crop previews</td>
+<td width="50%" valign="top"><a href="docs/images/profit.jpg"><img src="docs/images/profit.jpg" alt="Profit page"></a><br><b>Profit</b>: Income, fees, labels, filament and printer time per listing</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/images/history.jpg"><img src="docs/images/history.jpg" alt="Print history page"></a><br><b>Print history</b>: Success rate, prints per day and failures by file</td>
+<td width="50%" valign="top"><a href="docs/images/maintenance.jpg"><img src="docs/images/maintenance.jpg" alt="Maintenance page"></a><br><b>Maintenance</b>: Upkeep tasks by print hours</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/images/settings.jpg"><img src="docs/images/settings.jpg" alt="Settings page"></a><br><b>Settings</b>: Almost every option, with a search</td>
+<td width="50%" valign="top"><a href="docs/images/setup.jpg"><img src="docs/images/setup.jpg" alt="Windows setup page"></a><br><b>Windows setup page</b>: Printers and a password, with a connection test</td>
+</tr>
+</table>
+
+<p align="center"><img src="docs/images/phone.jpg" width="560" alt="The Farm and Orders pages on a phone"><br><i>Farm and Orders on a phone</i></p>
 
 ## Before you start
 
@@ -105,6 +140,8 @@ Almost everything can be changed under **Settings**. It edits one file, `.env`, 
 
 BambuFarm is based on [bambu-farm by TFyre](https://github.com/TFyre/bambu-farm) and, like the original, is licensed under the [Apache License 2.0](LICENSE.txt).
 
-It also builds on [MediaMTX](https://github.com/bluenviron/mediamtx) and [FFmpeg](https://ffmpeg.org/) for video, [Quarkus](https://quarkus.io/) and [Vaadin](https://vaadin.com/) for the app, and the community's work on the printers' protocol, above all [OpenBambuAPI](https://github.com/Doridian/OpenBambuAPI), [xtouch](https://github.com/xperiments-in/xtouch) and [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer), which is also the source of the printer images. The original web interface was inspired by [davglass/bambu-farm](https://github.com/davglass/bambu-farm).
+It also builds on [MediaMTX](https://github.com/bluenviron/mediamtx) and [FFmpeg](https://ffmpeg.org/) for video, [Quarkus](https://quarkus.io/) and [Vaadin](https://vaadin.com/) for the app, and the community's work on the printers' protocol, above all [OpenBambuAPI](https://github.com/Doridian/OpenBambuAPI), [xtouch](https://github.com/xperiments-in/xtouch) and [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer), which is also the source of the printer status icons. The original web interface was inspired by [davglass/bambu-farm](https://github.com/davglass/bambu-farm).
+
+The licenses of the parts it includes are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 BambuFarm isn't made or endorsed by Bambu Lab, Etsy or eBay.

@@ -330,7 +330,7 @@ function New-Kit {
     $kit = Join-Path $work $name
     # Named one by one, so nothing else in the project folder can slip in.
     $files = @('install-live.ps1', 'update-live.ps1', 'live-common.ps1', 'deploy.ps1', 'bambufarm-common.ps1',
-        'Install BambuFarm server.cmd', 'Set up one-click update.cmd', 'LICENSE.txt', 'bambu\target\bambu-web.jar',
+        'Install BambuFarm server.cmd', 'Set up one-click update.cmd', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.md', 'bambu\target\bambu-web.jar',
         'docker\bambu-liveview\server - compose.yml', 'docker\bambu-liveview\server - Dockerfile',
         'docker\bambu-liveview\example - mediamtx.yml', 'docker\bambu-liveview\example - mediamtx.env',
         'docker\bambu-liveview\reverse-proxy.conf')

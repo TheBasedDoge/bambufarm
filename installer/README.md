@@ -15,7 +15,9 @@ Use a higher version for each release: the data backup before an upgrade is made
 | `jre/` | Temurin 21.0.13.1 for Windows x64, from the `jdk4py` 21.0.13.1 wheel on PyPI (without `include/` and `lib/jvm.lib`) |
 | `mediamtx.exe` | mediamtx v1.21.2, built from its Go module with hls.js 1.7.3 from npm |
 | `ffmpeg.exe` | FFmpeg 9.0.2, from the `imageio-ffmpeg` 0.8.2 wheel on PyPI |
-| `licenses/` | their licenses and where to get the source |
+
+`licenses/` has their licenses and the exact source for these versions, and goes into the installer. Update it when a piece
+changes: `licenses/go-modules.txt` holds the license files of every module that `go version -m` lists in the two programs.
 
 - `launcher/` is `BambuFarm.exe`: tray icon, first-run setup page, and a local address that does what nginx does on
   the full farm. It starts the app and the camera relay, and restarts the app when it exits with code 75.
