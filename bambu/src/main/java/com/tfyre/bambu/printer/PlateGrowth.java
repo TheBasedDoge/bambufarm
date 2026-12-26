@@ -36,10 +36,6 @@ final class PlateGrowth {
     private static final double GONE = 0.45;
     /** Smooth: less than this share of the speckle contrast that was there. */
     private static final double SMOOTH = 0.62;
-    /** New plastic, in pixels of a 640 x 360 picture, that counts as "something is being printed". */
-    static final int PLASTIC = 600;
-    /** Share of the plate that has to be readable for "nothing there" to mean anything. */
-    static final double READABLE = 0.25;
 
     private static final int WINDOW = 6;
 
@@ -52,17 +48,24 @@ final class PlateGrowth {
     }
 
     /**
+     * @param plastic  new plastic, in pixels of a 640 x 360 picture, that counts as "something is being printed"
+     * @param readable share of the plate, 0-1, that has to be readable for "nothing there" to mean anything
+     */
+    record Limits(int plastic, double readable) {
+    }
+
+    /**
      * @param readable share of the plate that can be judged, 0-1
      * @param plastic  pixels where the speckles have given way to something smooth
      */
     record Reading(double readable, int plastic) {
 
-        boolean printed() {
-            return plastic >= PLASTIC;
+        boolean printed(final Limits limits) {
+            return plastic >= limits.plastic();
         }
 
-        boolean bare() {
-            return readable >= READABLE && !printed();
+        boolean bare(final Limits limits) {
+            return readable >= limits.readable() && !printed(limits);
         }
     }
 

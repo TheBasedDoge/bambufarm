@@ -1,5 +1,6 @@
 package com.tfyre.bambu.printer;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tfyre.bambu.BambuConfig;
@@ -27,6 +28,9 @@ import java.util.Optional;
  * path's configuration, delete the path (closing its source), add it back with the same configuration (a new
  * source, a new connection). The configuration holds the printer's access code in its source URL, so it is passed
  * straight through and never logged.
+ * <p>
+ * {@link CameraRelayService} uses the same API to add, change and remove printers. One call at a time: a reconnect
+ * deletes the path for a moment, and an addition in between would make it fail.
  */
 @ApplicationScoped
 public class MediamtxRelayClient {
@@ -49,7 +53,7 @@ public class MediamtxRelayClient {
      *
      * @return empty on success, otherwise why it failed (no secrets in it)
      */
-    public Optional<String> reconnect(final String path) {
+    public synchronized Optional<String> reconnect(final String path) {
         final Optional<String> base = config.mediamtxApiUrl().map(u -> u.replaceAll("/+$", "")).filter(u -> !u.isBlank());
         if (base.isEmpty()) {
             return Optional.of("bambu.mediamtx-api-url is not set");
@@ -89,6 +93,62 @@ public class MediamtxRelayClient {
         }
     }
 
+    /** One camera in the relay's configuration: where it pulls from, and the certificate it expects there. */
+    record Path(String source, String fingerprint, boolean onDemand) {
+    }
+
+    /** What the relay is doing with a path right now. {@code configured} is false when a program publishes to it instead. */
+    record Live(boolean ready, boolean configured) {
+    }
+
+    synchronized Optional<Path> path(final String name) throws IOException, InterruptedException {
+        return get("/v3/config/paths/get/", name).map(n -> new Path(n.path("source").asText(""), n.path("sourceFingerprint").asText(""),
+                n.path("sourceOnDemand").asBoolean()));
+    }
+
+    synchronized Optional<Live> live(final String name) throws IOException, InterruptedException {
+        return get("/v3/paths/get/", name).map(n -> new Live(n.path("ready").asBoolean(), name.equals(n.path("confName").asText())));
+    }
+
+    /** Adds the path, or changes only these two values of the one that is there. */
+    synchronized void put(final String name, final Path path) throws IOException, InterruptedException {
+        final boolean there = path(name).isPresent();
+        final HttpRequest.BodyPublisher body = HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(
+                mapper.createObjectNode().put("source", path.source()).put("sourceFingerprint", path.fingerprint())));
+        expectOk(send(request(base() + "/v3/config/paths/" + (there ? "patch/" : "add/") + encode(name))
+                .header("Content-Type", "application/json").method(there ? "PATCH" : "POST", body)));
+    }
+
+    synchronized void remove(final String name) throws IOException, InterruptedException {
+        expectOk(send(request(base() + "/v3/config/paths/delete/" + encode(name)).DELETE()));
+    }
+
+    private Optional<JsonNode> get(final String call, final String name) throws IOException, InterruptedException {
+        final HttpResponse<String> got = send(request(base() + call + encode(name)).GET());
+        if (got.statusCode() == 404) {
+            return Optional.empty();
+        }
+        expectOk(got);
+        return Optional.of(mapper.readTree(got.body()));
+    }
+
+    private static void expectOk(final HttpResponse<String> response) throws IOException {
+        if (response.statusCode() == 401) {
+            throw new IOException("it refused the app's user or password");
+        }
+        if (response.statusCode() != 200) {
+            throw new IOException("it answered " + response.statusCode() + " " + brief(response.body()));
+        }
+    }
+
+    private String base() {
+        return config.mediamtxApiUrl().orElseThrow().replaceAll("/+$", "");
+    }
+
+    private static String encode(final String name) {
+        return URLEncoder.encode(name, StandardCharsets.UTF_8);
+    }
+
     private HttpRequest.Builder request(final String url) {
         final HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url)).timeout(TIMEOUT);
         config.mediamtxApiUser().filter(u -> !u.isBlank()).ifPresent(u -> b.header("Authorization", "Basic " + Base64.getEncoder()
@@ -107,9 +167,9 @@ public class MediamtxRelayClient {
         return mapper.writeValueAsString(node);
     }
 
-    /** Start of an error body, for the log - mediamtx's errors are short JSON, never the configuration. */
-    private static String brief(final String body) {
-        final String b = body == null ? "" : body.replaceAll("\\s+", " ").strip();
+    /** Start of an error body, for the log. mediamtx quotes an address it can't read, so the login in it comes out first. */
+    static String brief(final String body) {
+        final String b = body == null ? "" : body.replaceAll("\\s+", " ").replaceAll("://[^/ ]*@", "://").strip();
         return b.length() <= 160 ? b : b.substring(0, 157) + "...";
     }
 }

@@ -1,6 +1,7 @@
 package com.tfyre.bambu.settings;
 
 import com.tfyre.bambu.BambuConfig;
+import com.tfyre.bambu.FarmTimeZone;
 import com.tfyre.bambu.SystemRoles;
 import com.tfyre.bambu.printer.BambuConst.PrinterModel;
 import io.smallrye.config.WithDefault;
@@ -26,7 +27,7 @@ import java.util.regex.Pattern;
 public final class SettingsCatalog {
 
     public enum Kind {
-        TOGGLE, WHOLE_NUMBER, NUMBER, DURATION, CHOICE, TEXT, SECRET
+        TOGGLE, WHOLE_NUMBER, NUMBER, DURATION, CHOICE, TIME_ZONE, TEXT, SECRET
     }
 
     public enum Group {
@@ -71,6 +72,8 @@ public final class SettingsCatalog {
     public static final String PRINTERS = "bambu.printers.";
     public static final String USERS = "bambu.users.";
     public static final String PREHEAT = "bambu.preheat";
+    /** The one option where a wrong number can start a print on top of a part, so the page asks before saving a low one. */
+    public static final String CLEAR_CONFIDENCE = "bambu.ollama.clear-confidence";
 
     private static final Pattern SECRET = Pattern.compile(
             "(?i)(access[-_]code|token|secret|password|passwd|[-_]pass|webhook[-_]url|api[-_.]?key)$");
@@ -197,6 +200,9 @@ public final class SettingsCatalog {
     private static Kind kindOf(final String key, final Class<?> c) {
         if (CHOICES.containsKey(key)) {
             return Kind.CHOICE;
+        }
+        if (key.equals(FarmTimeZone.KEY)) {
+            return Kind.TIME_ZONE;
         }
         if (c == boolean.class || c == Boolean.class) {
             return Kind.TOGGLE;

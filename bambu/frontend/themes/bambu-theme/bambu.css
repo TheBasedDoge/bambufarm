@@ -1705,6 +1705,24 @@ img:fullscreen {
     white-space: nowrap;
 }
 
+/* A phone: switch, explanation and value below each other */
+@media screen and (max-width: 700px) {
+    .ai-layer {
+        flex-wrap: wrap;
+        gap: 6px 12px;
+    }
+
+    .ai-layer-txt {
+        flex-basis: 100%;
+    }
+
+    .ai-layer-sw,
+    .ai-layer-sw vaadin-checkbox {
+        max-width: 100%;
+        white-space: normal;
+    }
+}
+
 .bed-crop {
     margin-top: 14px;
     padding-top: 10px;
@@ -4705,9 +4723,33 @@ vaadin-app-layout.drawer-rail .drawer-group.collapsed .drawer-nav {
     font-size: var(--lumo-font-size-s);
 }
 
+.danger-note {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--lumo-space-s);
+    width: 100%;
+    max-width: 960px;
+    box-sizing: border-box;
+    padding: var(--lumo-space-s) var(--lumo-space-m);
+    border: 1px solid var(--lumo-error-color);
+    border-radius: var(--lumo-border-radius-m);
+    background: var(--lumo-error-color-10pct);
+    color: var(--lumo-error-text-color);
+    font-weight: 600;
+}
+
+.danger-note vaadin-icon {
+    flex: none;
+}
+
 .setting-input {
     flex: 0 1 280px;
     min-width: 0;
+}
+
+/* Not a password field on purpose: see NoAutofill */
+.secret-input > input {
+    -webkit-text-security: disc;
 }
 
 .setting-actions {

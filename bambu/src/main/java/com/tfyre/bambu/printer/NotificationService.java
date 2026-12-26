@@ -351,6 +351,9 @@ public class NotificationService {
                 default -> {
                 }
             }
+            if ("jam_rest".equals(event) || "fault_hold".equals(event)) {
+                links.add(new Link("Release hold", "%s/release-hold/%s".formatted(root, encode(printer))));
+            }
         }
         switch (event) {
             case "failure_detected", "first_layer_issue" ->

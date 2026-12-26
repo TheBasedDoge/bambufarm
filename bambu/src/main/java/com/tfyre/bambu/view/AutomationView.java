@@ -98,6 +98,8 @@ public class AutomationView extends VerticalLayout implements NotificationHelper
     @Inject
     com.tfyre.bambu.printer.RetrySettingsService retrySettings;
     @Inject
+    com.tfyre.bambu.printer.JamRestService jamRest;
+    @Inject
     com.tfyre.bambu.printer.BedDiffService bedDiff;
     @Inject
     com.tfyre.bambu.printer.BedReferenceService bedReference;
@@ -449,6 +451,15 @@ public class AutomationView extends VerticalLayout implements NotificationHelper
         retryBtn.setTooltipText("Where a failed order print gets its automatic retry, and how long the printer it failed on "
                 + "leaves it to the others." + (requeue ? "" : " Nothing is retried while Auto-Requeue is off.") + " Click to change.");
         retryBtn.addClickListener(e -> openRetrySettings());
+        final String jamRestOn = jamRest.describe();
+        key.append(jamRestOn).append('|');
+        final Button jamRestBtn = new Button("Jam Rest: " + jamRestOn, new Icon(VaadinIcon.BED));
+        jamRestBtn.addClassName("automation-toggle");
+        jamRestBtn.addThemeVariants(ButtonVariant.LUMO_LARGE);
+        jamRestBtn.setTooltipText((jamRest.isEnabled()
+                ? "A printer that jams this often is held and takes no more work until you release it."
+                : "A printer that keeps jamming goes on taking jobs.") + " Click to change.");
+        jamRestBtn.addClickListener(e -> openJamRestSettings());
         final boolean amsRetryOn = amsRetry.isEnabled();
         key.append(amsRetryOn).append('|');
         final Button arBtn = bigToggle("AMS Retry", amsRetryOn,
@@ -506,7 +517,7 @@ public class AutomationView extends VerticalLayout implements NotificationHelper
         quietBtn.setTooltipText("A printer finished 30+ min with its bed not cleared while order jobs wait gets an urgent "
                 + "alert, repeated every 2 h. Not during these hours - it goes out when they end. Click to change.");
         quietBtn.addClickListener(e -> openQuietWindow());
-        controls.add(aqBtn, aiBtn, asBtn, rqBtn, retryBtn, arBtn, simBtn, dispatchBtn, quietBtn);
+        controls.add(aqBtn, aiBtn, asBtn, rqBtn, retryBtn, arBtn, jamRestBtn, simBtn, dispatchBtn, quietBtn);
         if (!aiService.isConfigured()) {
             final boolean startsOrders = autoQueueService.isBedClearedStartsOrders();
             key.append(startsOrders).append('|');
@@ -978,6 +989,52 @@ public class AutomationView extends VerticalLayout implements NotificationHelper
         save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
         dialog.getFooter().add(new Button("Cancel", e -> dialog.close()), save);
         dialog.open();
+    }
+
+    /** After how many jams, and in how many days, a printer is held. */
+    private void openJamRestSettings() {
+        final com.vaadin.flow.component.dialog.Dialog dialog = new com.vaadin.flow.component.dialog.Dialog();
+        dialog.setHeaderTitle("Rest a printer that keeps jamming");
+        final Span help = new Span("A printer that jams this often gets no more order jobs or queued prints until you press "
+                + "Release hold. A print already on it can still be finished. Counted are jams in the extruder or nozzle, not "
+                + "a spool that feeds badly or runs out. Trouble within 30 minutes counts once.");
+        help.getStyle().set("font-size", "var(--lumo-font-size-s)").set("display", "block").set("max-width", "360px");
+        final Checkbox enabled = new Checkbox("Rest a printer that keeps jamming", jamRest.isEnabled());
+        final com.vaadin.flow.component.textfield.IntegerField jams = jamRestField("Jams", jamRest.getJams(),
+                com.tfyre.bambu.printer.JamRestService.MIN_JAMS, com.tfyre.bambu.printer.JamRestService.MAX_JAMS);
+        final com.vaadin.flow.component.textfield.IntegerField days = jamRestField("Within days", jamRest.getDays(),
+                1, com.tfyre.bambu.printer.JamRestService.MAX_DAYS);
+        jams.setEnabled(enabled.getValue());
+        days.setEnabled(enabled.getValue());
+        enabled.addValueChangeListener(e -> {
+            jams.setEnabled(e.getValue());
+            days.setEnabled(e.getValue());
+        });
+        dialog.add(new VerticalLayout(help, enabled, jams, days));
+        final Button save = new Button("Save", e -> {
+            if (jams.isInvalid() || days.isInvalid() || jams.getValue() == null || days.getValue() == null) {
+                showNotification("Fill in how many jams and how many days");
+                return;
+            }
+            jamRest.set(enabled.getValue(), jams.getValue(), days.getValue());
+            showNotification("Jam Rest: " + jamRest.describe());
+            dialog.close();
+            forceRefresh();
+        });
+        save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        dialog.getFooter().add(new Button("Cancel", e -> dialog.close()), save);
+        dialog.open();
+    }
+
+    private static com.vaadin.flow.component.textfield.IntegerField jamRestField(final String label, final int value,
+            final int min, final int max) {
+        final com.vaadin.flow.component.textfield.IntegerField field = new com.vaadin.flow.component.textfield.IntegerField(label);
+        field.setMin(min);
+        field.setMax(max);
+        field.setStepButtonsVisible(true);
+        field.setHelperText("%d to %d".formatted(min, max));
+        field.setValue(value);
+        return field;
     }
 
     private void openCamera(final BambuPrinters.PrinterDetail detail) {

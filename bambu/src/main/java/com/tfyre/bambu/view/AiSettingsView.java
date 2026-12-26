@@ -4,7 +4,9 @@ import com.tfyre.bambu.BambuConfig;
 import com.tfyre.bambu.SystemRoles;
 import com.tfyre.bambu.printer.AiPromptService;
 import com.tfyre.bambu.printer.BambuPrinters;
+import com.tfyre.bambu.printer.BedPhotoBank;
 import com.tfyre.bambu.printer.OllamaService;
+import com.tfyre.bambu.printer.PlateWatchService;
 import com.tfyre.bambu.printer.PrintAiService;
 import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.UI;
@@ -12,8 +14,10 @@ import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.checkbox.Checkbox;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
+import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.textfield.NumberField;
 import com.vaadin.flow.component.combobox.ComboBox;
+import com.vaadin.flow.component.details.Details;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.GridVariant;
@@ -77,7 +81,7 @@ public class AiSettingsView extends VerticalLayout implements NotificationHelper
     @Inject
     com.tfyre.bambu.printer.ModelBenchService modelBench;
     @Inject
-    com.tfyre.bambu.printer.BedPhotoBank bedBank;
+    BedPhotoBank bedBank;
     @Inject
     java.util.concurrent.ScheduledExecutorService ses;
 
@@ -87,6 +91,8 @@ public class AiSettingsView extends VerticalLayout implements NotificationHelper
     private BedPhotosPanel bedPhotos;
     private Optional<java.util.concurrent.ScheduledFuture<?>> ticker = Optional.empty();
     private final Span statusSpan = new Span();
+    /** Stays on every tab while the empty-bed photos match more easily than is safe. */
+    private final Div matchWarning = new Div();
 
     @Override
     protected void onAttach(final AttachEvent attachEvent) {
@@ -125,6 +131,10 @@ public class AiSettingsView extends VerticalLayout implements NotificationHelper
         final Div top = new Div(title, buildControlSection());
         top.addClassName("ai-top");
         add(top);
+        ClearConfidenceWarning.of(Optional.of(String.valueOf(config.ollama().clearConfidence()))).ifPresent(this::add);
+        matchWarning.setWidthFull();
+        add(matchWarning);
+        showMatchWarning();
 
         final Tab statusTab = new Tab("Latest");
         final Tab bedTab = new Tab("Bed photos");
@@ -160,22 +170,143 @@ public class AiSettingsView extends VerticalLayout implements NotificationHelper
     }
 
     // -------------------------------------------------------------------------
-    // Experimental: empty-bed reference compare
+    // Safety
     // -------------------------------------------------------------------------
 
-    /** What stands between a waiting job and a print starting. */
+    private void showMatchWarning() {
+        matchWarning.removeAll();
+        ClearConfidenceWarning.ofPhotoMatch(bedDiff).ifPresent(matchWarning::add);
+        matchWarning.setVisible(matchWarning.getComponentCount() > 0);
+    }
+
+    /** What stands between a waiting job and a print starting, and what watches the start of a print. */
     private Div buildSafetySection() {
         final Div section = new Div();
         section.addClassName("ai-settings-section");
-        final Checkbox toggle = new Checkbox("Show the model the empty-bed photo too");
-        toggle.setValue(bedReference.isEnabled());
-        toggle.setEnabled(ollama.isEnabled());
-        toggle.addValueChangeListener(e -> {
-            bedReference.setEnabled(Boolean.TRUE.equals(e.getValue()));
-            showNotification("Empty-bed photo in the AI bed check: " + (bedReference.isEnabled() ? "on" : "off"));
-        });
-        section.add(buildPixelDiffControls(toggle));
+        final Span matchValue = new Span();
+        final Span plateValue = new Span();
+        final Runnable values = () -> {
+            matchValue.setText("≤ %.1f matches".formatted(bedDiff.getPhotoMatch()));
+            plateValue.setText("%d px counts".formatted(bedDiff.getPlatePlastic()));
+            showMatchWarning();
+        };
+        values.run();
+        section.add(buildPixelDiffControls(matchValue), buildPlateWatch(plateValue), buildAdvanced(values));
         return section;
+    }
+
+    private Div buildPlateWatch(final Span value) {
+        final Checkbox plateWatch = new Checkbox("Watch the start of a print on P1 printers");
+        plateWatch.setValue(bedDiff.isPlateWatch());
+        plateWatch.addValueChangeListener(e -> {
+            bedDiff.setPlateWatch(Boolean.TRUE.equals(e.getValue()));
+            showNotification("Plate watch " + (bedDiff.isPlateWatch() ? "on from the next print" : "off"));
+        });
+        final Div box = new Div(new H4("Once a print has started"), layerRow(plateWatch, null,
+                "Measures whether plastic lands on the plate in the first 12 minutes, no model involved. Alerts and never "
+                + "pauses. Also works with AI checks off, and turns the printer's light on while it looks.", value, null));
+        return box;
+    }
+
+    /** The limits that came out of measurements on real prints. Few farms need to touch them. */
+    private com.vaadin.flow.component.details.Details buildAdvanced(final Runnable changed) {
+        final NumberField match = new NumberField();
+        match.setAriaLabel("Photo match limit");
+        match.setStep(0.1);
+        match.setMin(BedPhotoBank.MATCH_MIN);
+        match.setMax(BedPhotoBank.MATCH_MAX);
+        match.setValue(bedDiff.getPhotoMatch());
+        match.setWidth("130px");
+        match.setHelperText("normally %.1f".formatted(BedPhotoBank.MATCH));
+        match.addValueChangeListener(e -> {
+            if (!e.isFromClient()) {
+                return;
+            }
+            final Double v = e.getValue();
+            if (v == null || v < BedPhotoBank.MATCH_MIN || v > BedPhotoBank.MATCH_MAX) {
+                match.setValue(bedDiff.getPhotoMatch());
+                showError("The photo match limit goes from %.1f to %.1f".formatted(BedPhotoBank.MATCH_MIN, BedPhotoBank.MATCH_MAX));
+                return;
+            }
+            confirmLooseMatch(v, () -> {
+                bedDiff.setPhotoMatch(v);
+                changed.run();
+                showNotification("Photo match limit set to %.1f".formatted(v));
+            }, () -> match.setValue(bedDiff.getPhotoMatch()));
+        });
+
+        final IntegerField plastic = limitField("Plastic that counts as printing", PlateWatchService.PLASTIC_MIN, PlateWatchService.PLASTIC_MAX,
+                PlateWatchService.PLASTIC, " px", bedDiff::getPlatePlastic, v -> {
+                    bedDiff.setPlatePlastic(v);
+                    changed.run();
+                });
+        final IntegerField readable = limitField("Plate that must be readable", PlateWatchService.READABLE_MIN, PlateWatchService.READABLE_MAX,
+                PlateWatchService.READABLE, "%", bedDiff::getPlateReadable, bedDiff::setPlateReadable);
+
+        final Details advanced = new Details("Advanced", new Div(
+                layerRow(null, "Photo match limit",
+                        "How closely a bed must match an empty-bed photo from another height. Lower is stricter. In a week of "
+                        + "real checks, beds with a part read 3.3 or more and empty ones 0.2 to 2.7.", match, null),
+                layerRow(null, "Plate watch: plastic that counts as printing",
+                        "Pixels of new plastic in a 640 x 360 picture. Higher gives more false alarms on small parts, lower can "
+                        + "miss a clog. Real prints read 735 or more, a clogged one 201 at most.", plastic, null),
+                layerRow(null, "Plate watch: plate that must be readable",
+                        "Glare and the print head hide parts of the plate. With less than this readable, it gives no verdict.",
+                        readable, null)));
+        advanced.addClassName("bed-card-diag");
+        advanced.setWidthFull();
+        return advanced;
+    }
+
+    private IntegerField limitField(final String name, final int min, final int max, final int normal, final String unit,
+            final java.util.function.IntSupplier get, final java.util.function.IntConsumer set) {
+        final IntegerField field = new IntegerField();
+        field.setAriaLabel(name);
+        field.setMin(min);
+        field.setMax(max);
+        field.setValue(get.getAsInt());
+        field.setSuffixComponent(new Span(unit.strip()));
+        field.setWidth("130px");
+        field.setHelperText("normally %d%s".formatted(normal, unit));
+        field.addValueChangeListener(e -> {
+            if (!e.isFromClient()) {
+                return;
+            }
+            final Integer v = e.getValue();
+            if (v == null || v < min || v > max) {
+                field.setValue(get.getAsInt());
+                showError("%s goes from %d to %d%s".formatted(name, min, max, unit));
+                return;
+            }
+            set.accept(v);
+            showNotification("%s set to %d%s, from the next print".formatted(name, v, unit));
+        });
+        return field;
+    }
+
+    /** Runs the action, but asks first when it would let a bed with a part on it pass for an empty one. */
+    private void confirmLooseMatch(final double value, final Runnable action, final Runnable cancelled) {
+        if (value <= BedPhotoBank.MATCH) {
+            action.run();
+            return;
+        }
+        final Checkbox understood = new Checkbox("I understand that a print can start on top of a part");
+        final boolean[] saved = {false};
+        AppSettingsView.dialog("Raise the photo match limit to %.1f?".formatted(value), "Save anyway", () -> {
+            if (!understood.getValue()) {
+                showError("Tick the box to save this, or press Cancel.");
+                return false;
+            }
+            action.run();
+            saved[0] = true;
+            return true;
+        }, new ClearConfidenceWarning(("Above %.1f, a bed with a part on it can pass for an empty one, and a print could start on top of it. "
+                + "That can ruin both prints and damage the printer.").formatted(BedPhotoBank.MATCH)), understood)
+                .addOpenedChangeListener(e -> {
+                    if (!e.isOpened() && !saved[0]) {
+                        cancelled.run();
+                    }
+                });
     }
 
     /**
@@ -222,7 +353,7 @@ public class AiSettingsView extends VerticalLayout implements NotificationHelper
         return row;
     }
 
-    private Div buildPixelDiffControls(final Checkbox modelCompare) {
+    private Div buildPixelDiffControls(final Span matchValue) {
         final Div box = new Div();
 
         box.add(new H4("Safety layers"));
@@ -291,8 +422,15 @@ public class AiSettingsView extends VerticalLayout implements NotificationHelper
             showNotification("Second-look confirmation " + (bedDiff.isTwoPass() ? "on" : "off"));
         });
 
-        final com.vaadin.flow.component.textfield.IntegerField cooldown
-                = new com.vaadin.flow.component.textfield.IntegerField();
+        final Checkbox photoBank = new Checkbox("Also accept empty-bed photos at other heights");
+        photoBank.setValue(bedDiff.isPhotoBank());
+        photoBank.addValueChangeListener(e -> {
+            bedDiff.setPhotoBank(Boolean.TRUE.equals(e.getValue()));
+            showMatchWarning();
+            showNotification("Empty-bed photos at other heights " + (bedDiff.isPhotoBank() ? "on" : "off"));
+        });
+
+        final IntegerField cooldown = new IntegerField();
         cooldown.setValue((int) bedDiff.getPostPrintCooldown().toMinutes());
         cooldown.setMin(0);
         cooldown.setStepButtonsVisible(true);
@@ -315,6 +453,10 @@ public class AiSettingsView extends VerticalLayout implements NotificationHelper
                 "Compares the live frame with the saved reference, no model involved. Catches a dark part on a "
                 + "dark plate.",
                 limit, null));
+        box.add(layerRow(photoBank, null,
+                "The bed parks at a different height after each print. If it matches a photo from that height, it passes the "
+                + "comparison above, and the AI still has to agree. Off keeps the photos but refuses more empty beds.",
+                matchValue, null));
         box.add(layerRow(strict, null,
                 "The bed has to look like the reference or one of the empty photos at other heights. A height with "
                 + "no photo yet waits until you mark the bed cleared, which keeps one.",
@@ -333,22 +475,6 @@ public class AiSettingsView extends VerticalLayout implements NotificationHelper
 
         box.add(layerRow(null, "Heatmap shading",
                 "How strongly the \"What differs\" picture is coloured. Blocks nothing.", blockLimit, null));
-        box.add(layerRow(modelCompare, null,
-                "The bed check sends two pictures instead of one. Off is recommended: the model takes glue marks and "
-                + "lighting for objects.", new Span("experimental"), null));
-
-        // Both layers use the same reference image, but only ONE of them should be judging with it.
-        if (bedReference.isEnabled() && bedDiff.isEnabled()) {
-            final Span clash = new Span("⚠ Both reference modes are on. The AI compare (above) and the pixel-diff "
-                    + "backstop use the same reference image, but the model is unreliable at comparing two frames - "
-                    + "it reports normal glue marks, lighting and plate shifts as \"an object that wasn't in the "
-                    + "reference\" and blocks clear beds. Recommended: turn the AI compare OFF and leave the "
-                    + "pixel-diff backstop ON - the single-image bed prompt plus a deterministic diff is the "
-                    + "combination that holds up.");
-            clash.getStyle().setColor("var(--lumo-warning-text-color, #e8a33d)").set("display", "block")
-                    .set("margin-top", "8px");
-            box.add(clash);
-        }
         return box;
     }
 
@@ -386,8 +512,7 @@ public class AiSettingsView extends VerticalLayout implements NotificationHelper
                 row("Request timeout:", new Span(timeout)),
                 new Span("To change these, open Settings, App settings, AI checks. "
                         + "The model is picked on the Model tab."));
-        final com.vaadin.flow.component.details.Details more
-                = new com.vaadin.flow.component.details.Details("Ollama connection details", detail);
+        final Details more = new Details("Ollama connection details", detail);
         more.addClassName("bed-card-diag");
 
         section.add(head, more);
@@ -405,7 +530,8 @@ public class AiSettingsView extends VerticalLayout implements NotificationHelper
 
         final Checkbox enableToggle = new Checkbox("AI checks enabled");
         enableToggle.setValue(aiService.isRuntimeEnabled());
-        enableToggle.setTooltipText("Disable to suspend all scheduled AI checks without restarting. On-demand checks are also disabled.");
+        enableToggle.setTooltipText("Disable to suspend all scheduled AI checks without restarting. On-demand checks are also disabled. "
+                + "Plate watch doesn't use the AI and has its own switch on the Safety tab.");
         enableToggle.addValueChangeListener(e -> {
             aiService.setRuntimeEnabled(e.getValue());
             showNotification("AI checks " + (e.getValue() ? "enabled" : "disabled"));
@@ -605,6 +731,7 @@ public class AiSettingsView extends VerticalLayout implements NotificationHelper
             case "start-next" -> "Start Next gate";
             case "auto-start" -> "Auto-start gate";
             case "test" -> "Prompt test";
+            case "plate-watch" -> "Plate watch";
             default -> trigger;
         };
         final Span chip = new Span(label);
@@ -668,50 +795,7 @@ public class AiSettingsView extends VerticalLayout implements NotificationHelper
             section.add(buildPromptEditor(type, testPrinter));
         }
         section.add(buildContextEditor());
-        section.add(buildBedReferencePromptEditor());
         return section;
-    }
-
-    /** Editor for the experimental two-image (reference + current) bed-clear prompt. */
-    private Div buildBedReferencePromptEditor() {
-        final Div wrap = new Div();
-        wrap.getStyle().set("margin-top", "24px").set("border-top", "1px solid var(--lumo-contrast-20pct)").set("padding-top", "16px");
-
-        final Span customized = new Span("customized");
-        customized.getStyle().setColor("var(--lumo-primary-text-color)").set("font-size", "0.85em")
-                .set("border", "1px solid var(--lumo-primary-color-50pct)").set("border-radius", "10px").set("padding", "0 8px");
-        customized.setVisible(prompts.isBedReferenceCustomized());
-
-        final Span title = new Span("Bed Clear — reference compare (experimental) ");
-        title.getStyle().setFontWeight("bold");
-        final Span keywordHint = new Span(" (model must answer YES-first; used only when a saved empty-bed reference exists and compare mode is on)");
-        keywordHint.getStyle().setColor("var(--lumo-secondary-text-color)").set("font-size", "0.85em");
-        wrap.add(new Div(title, customized, keywordHint));
-        wrap.add(new Div(new Span("The model receives TWO images: image 1 the saved empty reference, image 2 the current bed. Keep the wording that refers to \"IMAGE 1\" and \"IMAGE 2\".")));
-
-        final TextArea area = new TextArea();
-        area.setWidthFull();
-        area.setValue(prompts.getBedReferencePrompt());
-        area.getStyle().set("--vaadin-input-field-height", "auto");
-        area.setMinHeight("160px");
-        wrap.add(area);
-
-        final Button save = new Button("Save", new Icon(VaadinIcon.CHECK), e -> {
-            prompts.setBedReferencePrompt(area.getValue());
-            customized.setVisible(prompts.isBedReferenceCustomized());
-            area.setValue(prompts.getBedReferencePrompt());
-            showNotification("Bed-reference prompt %s".formatted(prompts.isBedReferenceCustomized() ? "saved" : "reset to default (matched the default text)"));
-        });
-        save.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SMALL);
-        final Button reset = new Button("Reset to default", new Icon(VaadinIcon.ROTATE_LEFT), e -> {
-            prompts.resetBedReference();
-            area.setValue(prompts.getBedReferencePrompt());
-            customized.setVisible(false);
-            showNotification("Bed-reference prompt reset to default");
-        });
-        reset.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL);
-        wrap.add(new HorizontalLayout(save, reset));
-        return wrap;
     }
 
     /** Editor for the HMS/error context wrapper - not a standalone check, so no keyword or Test button. */

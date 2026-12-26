@@ -32,9 +32,21 @@ import org.eclipse.microprofile.context.ManagedExecutor;
  * already there in the pictures it compares with. They were found nine seconds after the verdict, then at nine minutes
  * - plastic only gets easier to see as the layers build up, a clogged plate stays at nothing - hence twelve. What it
  * still can't see is a part printed where the head stood in every one of the first pictures.
+ * <p>
+ * No model is involved, so it runs with AI checks switched off or never set up. Its switch and limits are on the AI
+ * checks page and kept in {@link BedDiffService}.
  */
 @ApplicationScoped
 public class PlateWatchService {
+
+    /** The limits as they start out: real prints showed 735 pixels and up, the clogged one at most 201. */
+    public static final int PLASTIC = 600;
+    public static final int PLASTIC_MIN = 100;
+    public static final int PLASTIC_MAX = 5000;
+    /** In percent. */
+    public static final int READABLE = 25;
+    public static final int READABLE_MIN = 5;
+    public static final int READABLE_MAX = 90;
 
     /** Pictures of the plate as the layer starts, spread out so the head is somewhere else in each. */
     private static final int EARLY = 6;
@@ -63,6 +75,8 @@ public class PlateWatchService {
     @Inject
     PrintAiService ai;
     @Inject
+    BedDiffService settings;
+    @Inject
     PrintHistoryService history;
     @Inject
     NotificationService notifications;
@@ -77,15 +91,18 @@ public class PlateWatchService {
 
     @Scheduled(every = "15s", delayed = "30s", concurrentExecution = Scheduled.ConcurrentExecution.SKIP)
     void tick() {
-        if (!ai.isEnabled() || !config.ollama().plateWatch()) {
-            return;
-        }
         for (final BambuPrinter p : printers.getPrinters()) {
             // Only where the plate has been mapped: the other cameras look at it from elsewhere.
             if (p.getModel() != BambuConst.PrinterModel.P1S && p.getModel() != BambuConst.PrinterModel.P1P) {
                 continue;
             }
             final String name = p.getName();
+            if (history.running(name).isEmpty()) {
+                ai.dropPlateWatch(name);
+            }
+            if (!settings.isPlateWatch()) {
+                continue;
+            }
             history.running(name).map(j -> j.started().toInstant()).ifPresent(started -> {
                 if (!started.equals(watched.put(name, started))
                         && Duration.between(started, Instant.now()).compareTo(Duration.ofMinutes(5)) < 0) {
@@ -104,7 +121,7 @@ public class PlateWatchService {
     }
 
     private boolean current(final BambuPrinter p, final Instant started) {
-        return started.equals(watched.get(p.getName()))
+        return settings.isPlateWatch() && started.equals(watched.get(p.getName()))
                 && history.running(p.getName()).map(j -> j.started().toInstant().equals(started)).orElse(false);
     }
 
@@ -134,6 +151,8 @@ public class PlateWatchService {
     private void follow(final BambuPrinter p, final Instant started, final Instant layerOne) throws InterruptedException {
         final String name = p.getName();
         final Path keep = folder(name, started);
+        // Read once: a limit changed halfway counts from the next print.
+        final PlateGrowth.Limits limits = new PlateGrowth.Limits(settings.getPlatePlastic(), settings.getPlateReadable() / 100.0);
         final List<PlateGrowth.Frame> early = new ArrayList<>();
         final List<PlateGrowth.Frame> recent = new ArrayList<>();
         final List<PlateGrowth.Reading> readings = new ArrayList<>();
@@ -142,7 +161,7 @@ public class PlateWatchService {
         while (true) {
             final Duration in = Duration.between(layerOne, Instant.now());
             if (!current(p, started) || p.getGCodeState() != BambuConst.GCodeState.RUNNING) {
-                Log.infof("PlateWatchService: %s: print stopped or paused %d min into layer 1 - no verdict", name, in.toMinutes());
+                Log.infof("PlateWatchService: %s: print stopped or paused, or the watch switched off, %d min into layer 1 - no verdict", name, in.toMinutes());
                 return;
             }
             final byte[] jpeg = ai.getSnapshot(name).orElse(null);
@@ -160,9 +179,9 @@ public class PlateWatchService {
                 Log.infof("PlateWatchService: %s: %d min into the first layers (layer %d): %d px of new plastic, %.0f%% of the "
                         + "plate readable", name, in.toMinutes(), p.getLayerNum(), r.plastic(), r.readable() * 100);
             }
-            final Optional<Verdict> v = verdict(readings, in, p.getLayerNum());
+            final Optional<Verdict> v = verdict(readings, in, p.getLayerNum(), limits);
             if (v.isPresent()) {
-                conclude(p, v.get(), readings, in, last);
+                conclude(p, v.get(), readings, in, last, limits);
                 return;
             }
             Thread.sleep((early.size() < EARLY ? EARLY_GAP : GAP).toMillis());
@@ -170,22 +189,23 @@ public class PlateWatchService {
     }
 
     /** Empty while it is too soon to say. */
-    static Optional<Verdict> verdict(final List<PlateGrowth.Reading> readings, final Duration in, final int layer) {
-        if (readings.stream().anyMatch(PlateGrowth.Reading::printed)) {
+    static Optional<Verdict> verdict(final List<PlateGrowth.Reading> readings, final Duration in, final int layer,
+            final PlateGrowth.Limits limits) {
+        if (readings.stream().anyMatch(r -> r.printed(limits))) {
             return Optional.of(Verdict.PRINTED);
         }
         final List<PlateGrowth.Reading> tail = PlateGrowth.last(readings, IN_A_ROW);
-        if (in.compareTo(VERDICT) >= 0 && tail.size() == IN_A_ROW && tail.stream().allMatch(PlateGrowth.Reading::bare)) {
+        if (in.compareTo(VERDICT) >= 0 && tail.size() == IN_A_ROW && tail.stream().allMatch(r -> r.bare(limits))) {
             return Optional.of(Verdict.BARE);
         }
         return layer > LAST_LAYER || in.compareTo(GIVE_UP) >= 0 ? Optional.of(Verdict.CANNOT_TELL) : Optional.empty();
     }
 
     private void conclude(final BambuPrinter p, final Verdict v, final List<PlateGrowth.Reading> readings, final Duration in,
-            final byte[] frame) {
+            final byte[] frame, final PlateGrowth.Limits limits) {
         final String name = p.getName();
         final String numbers = "%d min into the first layers, new plastic %s px (%d or more means printing)".formatted(in.toMinutes(),
-                readings.stream().map(r -> String.valueOf(r.plastic())).toList(), PlateGrowth.PLASTIC);
+                readings.stream().map(r -> String.valueOf(r.plastic())).toList(), limits.plastic());
         switch (v) {
             case PRINTED -> ai.recordPlateWatch(name, true, "Plate watch: plastic is landing on the plate - " + numbers, frame);
             case CANNOT_TELL -> Log.infof("PlateWatchService: %s: can't tell from these pictures - %s", name, numbers);

@@ -206,7 +206,7 @@ public class PrintAiService {
      * part still in the picture.
      */
     private void photographEmptyBed(final String printerName) {
-        if (!isEnabled()) {
+        if (!isEnabled() || !bedDiff.isPhotoBank()) {
             return;
         }
         executor.submit(() -> {
@@ -216,7 +216,7 @@ public class PrintAiService {
             if (snapshot.isEmpty() || !bedClear.isCleared(printerName)) {
                 return; // no picture, or it is printing already
             }
-            if (askBedClear(printerName, snapshot.get(), Optional.empty(), Optional.empty())
+            if (askBedClear(printerName, snapshot.get(), Optional.empty())
                     .filter(OllamaService.AiResult::positive).isEmpty()) {
                 Log.infof("PrintAiService: %s: marked cleared, but the AI doesn't see an empty bed - no photo kept", printerName);
                 return;
@@ -389,8 +389,7 @@ public class PrintAiService {
 
     /** Last known GCodeState per printer, used to detect IDLE → RUNNING transitions. */
     /**
-     * The bed-clear question, whole photo first, then the plate cut out of it (or, in reference mode, the cut-out beside
-     * the empty-bed photo). Every other check sees the WHOLE frame only.
+     * The bed-clear question, whole photo first, then the plate cut out of it. Every other check sees the WHOLE frame only.
      * <p>
      * The crop is a fixed band of the frame, tuned on bed-check frames. On the P1S the bed moves up and down in the
      * camera's view as Z changes, so during a print the part sits well above that band: on 2026-10-26 P1S-3 ran
@@ -404,14 +403,8 @@ public class PrintAiService {
      * confirmed on a second frame before anyone is told.)
      */
     private Optional<OllamaService.AiResult> askBedClear(final String printerName, final byte[] frame,
-            final Optional<byte[]> reference, final Optional<String> context) {
-        final byte[] crop = bedDiff.cropForAi(printerName, frame, 0);
-        if (reference.isEmpty()) {
-            return ollama.checkBedClear(frame, crop, context);
-        }
-        final Optional<OllamaService.AiResult> full = ollama.checkBedClearFullPhoto(frame, context);
-        return full.filter(OllamaService.AiResult::positive).isEmpty() ? full
-                : ollama.checkBedClearWithReference(bedDiff.cropForAi(printerName, reference.get(), 0), crop, context);
+            final Optional<String> context) {
+        return ollama.checkBedClear(frame, bedDiff.cropForAi(printerName, frame, 0), context);
     }
 
     /**
@@ -433,6 +426,8 @@ public class PrintAiService {
 
     /** Most recent AI check result per printer name. Updated after every check (scheduled or on-demand). */
     private final Map<String, AiCheckResult> lastResults = new ConcurrentHashMap<>();
+    /** What plate watch put there, until that print is over. */
+    private final Map<String, AiCheckResult> barePlates = new ConcurrentHashMap<>();
 
     /** Printers currently undergoing an AI check. Used to show the animated indicator in the UI. */
     private final Set<String> checksInProgress = ConcurrentHashMap.newKeySet();
@@ -556,7 +551,7 @@ public class PrintAiService {
         // The one reference photo stops matching when the last print parks the bed at another height: on 2026-12-22 it
         // refused P1P's empty bed for hours at 6.03. An empty photo from the same height settles it - that bed read
         // 0.6, and no occupied one has come closer than 3.3. The AI still has to say clear.
-        final Optional<BedPhotoBank.Reading> closest = isBedCheck && bedDiff.isEnabled()
+        final Optional<BedPhotoBank.Reading> closest = isBedCheck && bedDiff.isEnabled() && bedDiff.isPhotoBank()
                 ? bank.closest(printerName, snapshot.get()) : Optional.empty();
         final boolean matchesEmpty = closest.filter(BedPhotoBank.Reading::match).isPresent();
         final boolean pixelBlocked = pixelReason.isPresent() && !matchesEmpty;
@@ -570,11 +565,11 @@ public class PrintAiService {
         // make it. The worst block has not gated anything since its ordering was found to be inverted.
         final Double recordedDiff = pixel.map(BedDiffService.Measurement::mean).orElse(null);
 
-        // Experimental: for the bed-clear check, if reference-compare mode is on and this printer has a saved
-        // empty-bed reference, compare current-vs-reference (two images) instead of judging one image alone.
-        final Optional<byte[]> reference = isBedCheck && bedReference.isEnabled()
-                ? bedReference.getReference(printerName) : Optional.empty();
-        final Optional<OllamaService.AiResult> result = isBedCheck ? askBedClear(printerName, snapshot.get(), reference, context)
+        // The model never sees the empty-bed photo; only the pixel check uses it. An option to show it both was
+        // removed on 2026-12-26: over 128 labelled photos, three times each, gemma4:12b refused 117 of 165 empty
+        // beds with it and 9 of 164 without, and missed no part either way. On the P1 cameras it mostly answered that
+        // it could see only one picture.
+        final Optional<OllamaService.AiResult> result = isBedCheck ? askBedClear(printerName, snapshot.get(), context)
                 : check.apply(snapshot.get(), context);
         closest.ifPresent(c -> bank.record(printerName, c, result.map(r -> positiveMeansGood == r.positive()).orElse(null),
                 recordedDiff, pixelReason.isPresent()));
@@ -624,7 +619,7 @@ public class PrintAiService {
             final Optional<BambuConst.LightMode> priorLight2 = illuminateForCheck(printerName);
             final Optional<byte[]> snapshot2 = getSnapshot(printerName);
             restoreLight(printerName, priorLight2);
-            final Optional<OllamaService.AiResult> second = snapshot2.flatMap(s2 -> askBedClear(printerName, s2, reference, context));
+            final Optional<OllamaService.AiResult> second = snapshot2.flatMap(s2 -> askBedClear(printerName, s2, context));
             // No second frame or no answer is NOT agreement. This gate authorises a print; silence fails closed.
             secondPassDisagreed = second.map(s -> positiveMeansGood != s.positive()).orElse(true);
             if (secondPassDisagreed) {
@@ -737,9 +732,26 @@ public class PrintAiService {
     void recordPlateWatch(final String printer, final boolean good, final String what, final byte[] frame) {
         final OllamaService.Severity severity = good ? OllamaService.Severity.OK : OllamaService.Severity.FAIL;
         if (!good) {
-            lastResults.put(printer, new AiCheckResult(false, severity, what, "first-layer", Instant.now()));
+            showBarePlate(printer, what);
         }
         record(new CheckRecord(Instant.now(), printer, "first-layer", "plate-watch", null, good, severity, what, frame));
+    }
+
+    void showBarePlate(final String printer, final String what) {
+        final AiCheckResult bare = new AiCheckResult(false, OllamaService.Severity.FAIL, what, "first-layer", Instant.now());
+        lastResults.put(printer, bare);
+        barePlates.put(printer, bare);
+    }
+
+    /**
+     * Takes a bare plate off the printer's card once that print is over. The next AI check replaces it sooner; with AI
+     * checks off nothing else would, and the printer would need attention forever.
+     */
+    void dropPlateWatch(final String printer) {
+        final AiCheckResult bare = barePlates.remove(printer);
+        if (bare != null && !isEnabled()) {
+            lastResults.remove(printer, bare);
+        }
     }
 
     private void runFailureCheck(final BambuPrinter printer) {

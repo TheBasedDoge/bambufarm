@@ -10,7 +10,7 @@ On Windows, use the installer instead: see [Docker farm](../../docs/docker-farm.
 | `nginx-certificate.sh` | `nginx-certificate.sh` |
 | `example - mediamtx.yml` | `mediamtx.yml` |
 | `example - mediamtx.env` | `mediamtx.env`. Enter this computer's address in `MTX_WEBRTCADDITIONALHOSTS` |
-| `example - printers.list` | `printers.list`, only for X1 and H2 cameras |
+| `example - printers.list` | `printers.list`, only for X1 and H2 cameras without the relay's control address |
 
 1. Copy these into a new folder under their new names, with `build-printers-env.sh` and the app as `bambu-web.jar`.
 2. Add a certificate as `cert.pem` and `key.pem`.
@@ -21,10 +21,18 @@ On Windows, use the installer instead: see [Docker farm](../../docs/docker-farm.
    bambu.live-view-url=/_camerastream/
    bambu.mediamtx-rtsp-url=rtsp://mediamtx:8554
    ```
-4. For X1 and H2 cameras, list each printer in `printers.list` as `<id> <ip> <access-code>` and run `./build-printers-env.sh`. The id is the one in `.env`, without underscores. Also set `bambu.printers.<id>.stream.live-view=true`. Without such printers, create an empty `printers.env`.
+4. Create an empty `printers.env`. For X1 and H2 cameras, let the app keep the relay's printers up to date: choose a password, put its hash in `mediamtx.yml` as the comment above `farmapi` describes, and add to `data/.env`:
+
+   ```properties
+   bambu.mediamtx-api-url=http://mediamtx:9997
+   bambu.mediamtx-api-user=farmapi
+   bambu.mediamtx-api-pass=THE_PASSWORD
+   ```
+
+   Each such printer also needs `bambu.printers.<id>.stream.live-view=true`, which the app's Printers page sets.
 5. Start it with `docker compose up -d` and open `https://<address>:8081`.
 
-Run `build-printers-env.sh` again after a printer's firmware update if its picture is gone: the printer then has a new certificate.
+Without the control address, list each X1 and H2 printer in `printers.list` as `<id> <ip> <access-code>`, run `./build-printers-env.sh` and then `docker compose up -d`. The id is the one in `.env`, without underscores. Do it again after a printer's firmware update if its picture is gone: the printer then has a new certificate.
 
 `data/.env`, `data/https`, `key.pem`, `printers.list` and `printers.env` contain secrets. Keep them out of git.
 

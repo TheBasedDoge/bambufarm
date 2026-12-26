@@ -50,8 +50,8 @@ public class FaultHoldService {
     /**
      * @param reason what is wrong, in a few words ("clogged") or the fault text
      * @param since  ISO instant
-     * @param kind   {@link #FAULT} (the app held it after a hardware fault) or {@link #MANUAL}; null in holds written
-     *               before 2026-11-22, which were all faults
+     * @param kind   {@link #FAULT} (the app held it after a hardware fault), {@link #JAMS} (it kept jamming) or
+     *               {@link #MANUAL}; null in holds written before 2026-11-22, which were all faults
      * @param by     who held it - a page, "MCP agent", or blank for the app itself
      */
     public record Hold(String reason, String since, String kind, String by) {
@@ -61,13 +61,19 @@ public class FaultHoldService {
             return MANUAL.equals(kind);
         }
 
-        /** "clogged" for a manual hold, "hardware fault" for the app's own. */
+        /** Why it is held, by whom: "held by hand", "keeps jamming" or "hardware fault". */
+        @JsonIgnore
+        public String cause() {
+            return manual() ? "held by hand" : JAMS.equals(kind) ? "keeps jamming" : "hardware fault";
+        }
+
+        /** "clogged" for a manual hold, "keeps jamming" or "hardware fault" for the app's own. */
         @JsonIgnore
         public String shortReason() {
             if (manual()) {
                 return reason == null || reason.isBlank() ? "on hold" : reason;
             }
-            return "hardware fault";
+            return cause();
         }
 
         /** "since Nov 13" / "for 2h" - how long it has been held. */
@@ -88,6 +94,7 @@ public class FaultHoldService {
 
     public static final String FAULT = "fault";
     public static final String MANUAL = "manual";
+    public static final String JAMS = "jams";
     private static final DateTimeFormatter SINCE = DateTimeFormatter.ofPattern("MMM d");
 
     @Inject
@@ -127,12 +134,22 @@ public class FaultHoldService {
         Log.warnf("FaultHoldService: %s held - %s", printer, reason);
     }
 
+    /** The app's own hold on a printer that keeps jamming, which may well be in the middle of a print. */
+    void holdForJams(final String printer, final String reason) {
+        holds.put(printer, new Hold(reason, Instant.now().toString(), JAMS, ""));
+        if (isPrinting(printer) || isPaused(printer)) {
+            seenPrinting.add(printer);
+        }
+        save();
+        Log.warnf("FaultHoldService: %s held - %s", printer, reason);
+    }
+
     /** A person's hold ("clogged"). Replaces any hold already there. */
     public void holdManual(final String printer, final String reason, final String by) {
         final String r = reason == null || reason.isBlank() ? "on hold" : reason.strip();
         holds.put(printer, new Hold(r.length() > 80 ? r.substring(0, 80) : r, Instant.now().toString(), MANUAL,
                 by == null ? "" : by));
-        if (isPrinting(printer)) {
+        if (isPrinting(printer) || isPaused(printer)) {
             seenPrinting.add(printer);
         }
         save();
@@ -184,7 +201,10 @@ public class FaultHoldService {
             final String name = e.getKey();
             final Hold h = e.getValue();
             if (!isPrinting(name)) {
-                seenPrinting.remove(name);
+                // Paused, it is still the same print
+                if (!isPaused(name)) {
+                    seenPrinting.remove(name);
+                }
                 continue;
             }
             if (!seenPrinting.add(name)) {
@@ -202,6 +222,10 @@ public class FaultHoldService {
 
     private boolean isPrinting(final String name) {
         return printers.getPrinter(name).map(p -> p.getGCodeState().isPrinting()).orElse(false);
+    }
+
+    private boolean isPaused(final String name) {
+        return printers.getPrinter(name).map(p -> p.getGCodeState() == BambuConst.GCodeState.PAUSE).orElse(false);
     }
 
     private Path file() {

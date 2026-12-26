@@ -4,6 +4,7 @@ import com.tfyre.bambu.MainLayout;
 import com.tfyre.bambu.SystemRoles;
 import com.tfyre.bambu.printer.BambuConst.PrinterModel;
 import com.tfyre.bambu.printer.BambuPrinters;
+import com.tfyre.bambu.printer.CameraRelayService;
 import com.tfyre.bambu.security.SecurityUtils;
 import com.tfyre.bambu.settings.EnvSettingsService;
 import com.tfyre.bambu.settings.EnvSettingsService.Change;
@@ -50,11 +51,16 @@ public class PrinterSettingsView extends VerticalLayout implements NotificationH
     private static final Set<String> RTSP_MODELS = Set.of("x1c", "x1e", "h2d");
     private static final String MODEL = "model";
     private static final String BOUNCY_CASTLE = "bambu.use-bouncy-castle";
+    private static final String LIVE_VIEW_URL = "bambu.live-view-url";
+    /** Where the farm's own web server passes the relay's video on: see docker/bambu-liveview/reverse-proxy.conf. */
+    private static final String RELAY_VIDEO = "/_camerastream/";
 
     @Inject
     EnvSettingsService settings;
     @Inject
     BambuPrinters printers;
+    @Inject
+    CameraRelayService relay;
 
     private Snapshot snapshot;
     private RestartPanel restart;
@@ -142,6 +148,13 @@ public class PrinterSettingsView extends VerticalLayout implements NotificationH
         help.addClassName("setting-help");
         final Div text = new Div(label, help);
         text.addClassName("setting-text");
+        if (relay.isOn()) {
+            relay.status(id).ifPresent(s -> {
+                final Span camera = new Span(s.good() ? "Camera relay: " + s.text() : s.text());
+                camera.addClassName(s.good() ? "setting-help" : "setting-fixed");
+                text.add(camera);
+            });
+        }
         final Button edit = new Button("Edit", e -> edit(id));
         edit.addThemeVariants(ButtonVariant.LUMO_SMALL);
         final Button remove = new Button("Remove", e -> AppSettingsView.dialog("Remove " + nameOf(id) + "?", "Remove", () -> save(
@@ -207,6 +220,8 @@ public class PrinterSettingsView extends VerticalLayout implements NotificationH
             rtsp.setVisible(needed);
             rtsp.setText(settings.restartMode() == Restart.LAUNCHER
                     ? "This model's camera and SD card need two more options. They are turned on for you: live video, and SD card access for X1 and H2 printers."
+                    : relay.isOn()
+                    ? "This model's camera comes through the camera relay. The app adds it there by itself after the restart. On the printer, LAN Mode Liveview must be on."
                     : "This model's camera comes through the camera relay, which has its own list: add \"%s\" to printers.list next to compose.yml, run ./build-printers-env.sh, then docker compose up -d. This page can't do that part."
                             .formatted(id));
         };
@@ -235,6 +250,10 @@ public class PrinterSettingsView extends VerticalLayout implements NotificationH
             }
             if (RTSP_MODELS.contains(model.get()) && snapshot.file().get(BOUNCY_CASTLE).isEmpty()) {
                 changes.add(Change.set(BOUNCY_CASTLE, "true"));
+            }
+            if (relay.isOn() && "true".equals(inputs.get("stream.live-view").current()) && inputs.get("stream.url").current().isEmpty()
+                    && snapshot.file().get(LIVE_VIEW_URL).isEmpty() && settings.valueOutsideFile(LIVE_VIEW_URL).isEmpty()) {
+                changes.add(Change.set(LIVE_VIEW_URL, RELAY_VIDEO));
             }
             final String name = inputs.get("name").current().isEmpty() ? id : inputs.get("name").current();
             if (existing == null || name.equals(nameOf(id))) {

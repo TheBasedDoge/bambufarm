@@ -49,7 +49,7 @@ The **Automation** page says what each job is waiting for. The usual reasons:
 - auto-start is off for the printer;
 - AI checks are on, but Ollama or the camera doesn't answer. Nothing starts without an answer.
 
-If the AI calls an empty bed clear but the pixel check refuses it, the bed is probably at a height it has no photo of. Clear it by hand with **Bed cleared**. That also adds a photo of this height, if the AI agrees that the bed is empty.
+If the AI calls an empty bed clear but the pixel check refuses it, the bed is probably at a height it has no photo of. Clear it by hand with **Bed cleared**. That also adds a photo of this height, if the AI agrees that the bed is empty and **Also accept empty-bed photos at other heights** is on under **AI checks > Safety**.
 
 ## Signing in shows "Cookies disabled"
 
@@ -57,7 +57,7 @@ The Docker farm's sign-in needs HTTPS. Open it at `https://`, not through plain 
 
 ## "Today" resets at the wrong hour
 
-The app counts days in its own time zone, and in UTC if none is set. The log names the zone at startup. Set `TZ` in `compose.yml`.
+The app counts days in its own time zone, and in UTC if none is set. The log names the zone at startup. Choose yours under **Settings > App settings > General > Time zone** and restart the app.
 
 ## See what Bambu Studio sends
 

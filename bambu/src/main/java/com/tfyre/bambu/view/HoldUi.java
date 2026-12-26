@@ -51,7 +51,7 @@ public final class HoldUi {
     private static String tooltip(final FaultHoldService.Hold h) {
         final String who = h.by() == null || h.by().isBlank() ? "" : " by " + h.by();
         return "%s - held %s%s. Takes no order jobs or queued prints until someone presses Release hold."
-                .formatted(h.manual() ? h.reason() : "Hardware fault: " + h.reason(), h.age(), who);
+                .formatted(h.manual() ? h.reason() : "%s: %s".formatted(h.cause(), h.reason()), h.age(), who);
     }
 
     /** Asks why ("clogged"), then holds the printer. */

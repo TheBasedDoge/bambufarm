@@ -1,5 +1,6 @@
 package com.tfyre.bambu.printer;
 
+import com.tfyre.bambu.ClearConfidenceConverter;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -35,16 +36,16 @@ class OllamaVerdictTest {
     private static final String FIRST_LAYER = "GOOD";
 
     private static boolean clear(final String reply) {
-        return OllamaService.parseVerdict(reply, BED).map(OllamaService.Verdict::positive).orElse(false);
+        return OllamaService.parseVerdict(reply, BED, ClearConfidenceConverter.SAFE).map(OllamaService.Verdict::positive).orElse(false);
     }
 
     private static Optional<OllamaService.Verdict> verdict(final String reply, final String keyword) {
-        return OllamaService.parseVerdict(reply, keyword);
+        return OllamaService.parseVerdict(reply, keyword, ClearConfidenceConverter.SAFE);
     }
 
     /** For the FAILURE check, where a positive verdict means "a failure was found". */
     private static boolean clearlyFailing(final String reply) {
-        return OllamaService.parseVerdict(reply, BED).map(OllamaService.Verdict::positive).orElse(false);
+        return OllamaService.parseVerdict(reply, BED, ClearConfidenceConverter.SAFE).map(OllamaService.Verdict::positive).orElse(false);
     }
 
     @Nested
@@ -234,5 +235,47 @@ class OllamaVerdictTest {
         assertEquals("circular shape",
                 OllamaService.findContradiction("Reason: The circular shape is a plate feature.").orElseThrow());
         assertTrue(OllamaService.findContradiction("Reason: the plate is empty and clean.").isEmpty());
+    }
+
+    @Nested
+    @DisplayName("how sure a clear bed must be")
+    class ClearConfidence {
+
+        private static final String CLEAR_AT_80 = "Objects: none, Confidence: 80, Reason: The plate is empty.";
+
+        private static boolean clear(final String reply, final int needed) {
+            return OllamaService.parseVerdict(reply, BED, needed).map(OllamaService.Verdict::positive).orElse(false);
+        }
+
+        @Test
+        void theSettingDecides() {
+            assertFalse(clear(CLEAR_AT_80, 90));
+            assertTrue(clear(CLEAR_AT_80, 80));
+            assertFalse(clear(CLEAR_AT_80, 81));
+            assertEquals("confidence 80 is below the 95 needed to start a print",
+                    OllamaService.parseVerdict(CLEAR_AT_80, BED, 95).orElseThrow().downgradedBecause().orElseThrow());
+        }
+
+        @Test
+        void neverLetsAnObjectThrough() {
+            assertFalse(clear("Objects: a black ring, Confidence: 100, Reason: A part is there.", 0));
+            assertFalse(clear("YES Confidence: 95 Reason: clear, with a part still on the bed", 0));
+        }
+
+        @Test
+        void leavesTheOtherChecksAlone() {
+            assertTrue(OllamaService.parseVerdict("GOOD Confidence: 60", FIRST_LAYER, 90).orElseThrow().positive());
+            assertTrue(OllamaService.parseVerdict("Problems: spaghetti, Confidence: 60", BED, 90).orElseThrow().positive());
+        }
+
+        @Test
+        void anythingUnreadableMeansNinety() {
+            final ClearConfidenceConverter c = new ClearConfidenceConverter();
+            for (final String bad : new String[] { "", "  ", "abc", "89.5", "-1", "101", "90%" }) {
+                assertEquals(90, c.convert(bad), bad);
+            }
+            assertEquals(75, c.convert(" 75 "));
+            assertEquals(100, c.convert("100"));
+        }
     }
 }

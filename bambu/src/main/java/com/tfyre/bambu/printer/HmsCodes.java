@@ -173,6 +173,21 @@ public final class HmsCodes {
                 && (error == 0x8001 || error == 0x8002 || error == 0x8003 && !spoolHolder);
     }
 
+    /**
+     * Filament stuck in the extruder or hotend: the errors above, failed to pull it back (8004), failed to extrude
+     * (8007), timed out purging (8013), and the H2D's overloaded extrusion motor. Not a spool that feeds badly
+     * ({@link AmsRetryService} retries those) or one that ran out. With the spool holder, 8007 only asks whether
+     * filament is coming out.
+     */
+    static boolean isJam(final int code) {
+        final int module = code >>> 24;
+        final int error = code & 0xFFFF;
+        final boolean spoolHolder = ((code >>> 16) & 0xFF) >= 0xFE;
+        return isExtruderJam(code) || code == 0x0300801E
+                || (module == 0x07 || module == 0x18)
+                && (error == 0x8004 || error == 0x8013 || error == 0x8007 && !spoolHolder);
+    }
+
     /** A hardware print error and when it was last reported. */
     public record SeenFault(int code, java.time.Instant at) {
     }

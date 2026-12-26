@@ -164,7 +164,7 @@ public class FarmTools {
             m.put("hms", hms);
         }
         faultHold.get(name).ifPresent(h -> m.put("held", "%s (%s%s, %s) - takes no automatic work until released (release_printer, or Release hold in the app)"
-                .formatted(h.reason(), h.manual() ? "held by hand" : "hardware fault", h.by() == null || h.by().isBlank() ? "" : " by " + h.by(), h.age())));
+                .formatted(h.reason(), h.cause(), h.by() == null || h.by().isBlank() ? "" : " by " + h.by(), h.age())));
         m.put("bedCleared", bedClear.isCleared(name));
         m.put("queued", line.queued());
         m.put("autoStart", autoStart.isEnabled(name));

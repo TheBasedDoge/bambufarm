@@ -70,6 +70,9 @@ public class NotificationSettingsView extends VerticalLayout implements Notifica
                     "A queue-started print failed with a hardware fault (bed leveling, homing, nozzle sensors, fans, "
                     + "motors): not retried, the printer takes no work until someone presses Bed cleared on it, and "
                     + "the job goes back to its order's pool. Urgent (@here)"),
+            new EventDef("jam_rest", "Printer Resting (Keeps Jamming)",
+                    "A printer jammed as often as set under Jam Rest on the Automation page, so it takes no more work until "
+                    + "someone presses Release hold on it. Nothing is sent while Jam Rest is off"),
             new EventDef("print_empty", "Finished With an Empty Plate",
                     "A job reported finished but the bed check right after it found nothing on the plate - a clogged "
                     + "nozzle or filament that never fed. The job is recorded as Empty (not counted towards its order), "
@@ -248,7 +251,7 @@ public class NotificationSettingsView extends VerticalLayout implements Notifica
         GROUPS.put("Orders", List.of("new_order", "auto_queue", "auto_queue_skipped", "poll_failed", "dispatch_blocked",
                 com.tfyre.bambu.printer.DispatchQueueService.FARM_BUSY, "ship_by", "order_printed",
                 "order_needs_requeue", "shipped_early", "order_from_stock", "order_cancelled", "shipment_late"));
-        GROUPS.put("Problems", List.of("fail", "failure_detected", "first_layer_issue", "print_empty", "error", "hms", "fault_hold",
+        GROUPS.put("Problems", List.of("fail", "failure_detected", "first_layer_issue", "print_empty", "error", "hms", "fault_hold", "jam_rest",
                 "bed_check_stuck", "camera_down", "dry_failed", "spool_low", "maintenance"));
         GROUPS.put("Printing", List.of("finish", "stopped", "auto_start", "auto_start_blocked", "bed_waiting", "print_paused", "auto_requeue", "ams_retry"));
         GROUPS.put("System", List.of("digest", "mcp_action", "login_locked", "backup_failed", "certificate", "simulate_mode", "tasmota_off"));

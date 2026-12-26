@@ -62,6 +62,12 @@ public interface BambuConfig {
     Optional<String> mediamtxRtspUrl();
 
     /**
+     * The zone the farm counts its days in, such as {@code America/New_York}. Applied by {@link FarmTimeZone} before
+     * the app starts; it is here so the settings page and the file check know it. Unset = the container's or computer's.
+     */
+    Optional<String> timeZone();
+
+    /**
      * The mediamtx relay's control API, e.g. {@code http://mediamtx:9997} (internal Docker network only - the port
      * is not published). With it set, {@link com.tfyre.bambu.printer.CameraWatchdogService} reconnects a relayed
      * camera whose picture has frozen, the way restarting the relay does. Unset = it only alerts.
@@ -73,6 +79,13 @@ public interface BambuConfig {
 
     /** Password for {@link #mediamtxApiUser()}. A secret: lives in {@code data/.env} only. */
     Optional<String> mediamtxApiPass();
+
+    /**
+     * Whether the app keeps the relay's printers in step with its own, through {@link #mediamtxApiUrl()}: see
+     * {@link com.tfyre.bambu.printer.CameraRelayService}. Off leaves that to the relay's own files.
+     */
+    @WithDefault("true")
+    boolean mediamtxSync();
 
     /**
      * How long a printer must sit in a ready state (finished/idle/failed) before AI-gated auto-start will
@@ -175,6 +188,15 @@ public interface BambuConfig {
          */
         @WithDefault("gemma3:12b")
         String model();
+
+        /**
+         * How sure the model has to be, in percent, before "the bed is clear" lets a print start. Only for the bed
+         * check, the one check that can start a print. Below 90 a print could start on top of a part, so the settings
+         * page asks twice; a value that can't be read counts as 90 (see {@link ClearConfidenceConverter}).
+         */
+        @WithDefault("90")
+        @WithConverter(ClearConfidenceConverter.class)
+        int clearConfidence();
 
         /**
          * How often to check actively-printing printers for spaghetti / failure.
@@ -306,7 +328,8 @@ public interface BambuConfig {
 
         /**
          * Whether the first minutes of a print on a P1 are watched for plastic landing on the plate - see
-         * PlateWatchService. Measured from the camera, no model involved; it alerts and never pauses.
+         * PlateWatchService. Measured from the camera, no model involved, so it runs without Ollama too; it alerts and
+         * never pauses. The switch on the AI checks page wins once it has been used.
          */
         @WithDefault("true")
         boolean plateWatch();

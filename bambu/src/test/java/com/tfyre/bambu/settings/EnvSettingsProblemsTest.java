@@ -50,6 +50,24 @@ class EnvSettingsProblemsTest {
         }
     }
 
+    /** By hand, anything can end up in the file. The app must still start, and with the safe value. */
+    @Test
+    void anUnreadableBedConfidenceCountsAsNinety() throws IOException {
+        for (final String value : List.of("", "abc", "101")) {
+            final Path env = Files.writeString(dir.resolve("c.env"), GOOD + "bambu.ollama.clear-confidence=" + value + "\n");
+            assertEquals(90, EnvSettingsService.load(env).ollama().clearConfidence(), value);
+        }
+        assertEquals(90, EnvSettingsService.load(Files.writeString(dir.resolve("c.env"), GOOD)).ollama().clearConfidence());
+        assertEquals(1, problems("bambu.ollama.clear-confidence=101\n").size());
+        assertEquals(List.of(), problems("bambu.ollama.clear-confidence=70\n"));
+    }
+
+    @Test
+    void refusesATimeZoneNobodyKnows() throws IOException {
+        assertEquals(1, problems("bambu.time-zone=New York\n").size());
+        assertEquals(List.of(), problems("bambu.time-zone=America/New_York\n"));
+    }
+
     @Test
     void refusesLosingTheLastAdmin() throws IOException {
         final String nobody = GOOD.replaceAll("bambu.users.*\n", "");

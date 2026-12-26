@@ -19,6 +19,7 @@ final class SettingsText {
             bambu.dark-mode | Dark theme | Used for users who have no choice of their own.
             bambu.auto-login | Skip the login page | Everyone who can open the app is an admin. Only for a network you trust.
             bambu.refresh-interval | Page refresh | How often open pages update. 2s halves the load if pages feel slow.
+            bambu.time-zone | Time zone | When a day starts and ends, and when timed things such as the daily digest happen. Empty uses the zone of the container or computer.
             bambu.currency-symbol | Currency symbol | Shown with costs.
             bambu.cost-per-kg | Filament price per kg | Used for the cost of a print and for Profit. 0 shows filament as free.
             bambu.menu-left-click | Open menus with left click | Off means right click.
@@ -30,9 +31,10 @@ final class SettingsText {
             bambu.dashboard.remote-view | Cameras on the dashboard | Off still shows them on a printer's own page.
             bambu.live-view-url | Live video address | Where the app finds the camera relay's live video, for example /_camerastream/
             bambu.mediamtx-rtsp-url | Camera relay for AI snapshots | For example rtsp://mediamtx:8554. Empty connects to the printer directly.
-            bambu.mediamtx-api-url | Camera relay control address | For example http://mediamtx:9997. Lets the app reconnect a frozen camera. Empty means it only alerts.
+            bambu.mediamtx-api-url | Camera relay control address | For example http://mediamtx:9997. Lets the app add printers to the relay and reconnect a frozen camera.
             bambu.mediamtx-api-user | Camera relay user | For the control address.
             bambu.mediamtx-api-pass | Camera relay password | For the control address.
+            bambu.mediamtx-sync | Keep the camera relay up to date | Adds, changes and removes X1 and H2 cameras in the relay as you do so here. Off leaves that to printers.env.
             bambu.ffmpeg-path | ffmpeg program | Takes AI snapshots from X1 and H2 cameras. A full path if it isn't on the system path.
             bambu.auto-start-settle | Wait before auto-start | How long a printer must sit ready before the next queued print may start.
             bambu.batch-print.skip-same-size | Skip uploads already on the SD card | Compares file sizes.
@@ -44,6 +46,7 @@ final class SettingsText {
             bambu.ollama.url | Ollama server | Optional. For example http://192.168.1.20:11434. Empty means no AI checks: with auto-start on, the next print then starts after you press Bed cleared.
             bambu.ollama.fallback-url | Second Ollama server | Used only when the first can't be reached. Run the same model on it.
             bambu.ollama.model | Vision model | A model picked on the AI checks page wins over this one.
+            bambu.ollama.clear-confidence | How sure a clear bed must be | In percent, for the check before a print starts. Below 90, a print could start on top of a part.
             bambu.ollama.think | Let the model think | Leave unset for gemma3. Thinking models such as gemma4 need Off.
             bambu.ollama.keep-alive | Keep the model loaded | For example 1h, or -1 for always. Empty leaves it to Ollama.
             bambu.ollama.timeout | Time limit per check | Allow for loading the model.
@@ -56,7 +59,7 @@ final class SettingsText {
             bambu.ollama.first-layer-delay | Give up on the first-layer check after | A limit, not a wait. Long preheats need 30m.
             bambu.ollama.first-layer-max-layer | Last layer that counts as first | Later than this, the first-layer check is skipped.
             bambu.ollama.presence-check-min-layer | Look for a part from layer | Alerts if the plate looks empty during a print. 0 turns it off.
-            bambu.ollama.plate-watch | Watch the start of a print on P1 printers | Alerts if no plastic lands on the plate. Never pauses.
+            bambu.ollama.plate-watch | Watch the start of a print on P1 printers | Alerts if no plastic lands on the plate. Never pauses, and works without Ollama. Once used, the switch under AI checks, Safety wins over this one.
             bambu.ollama.extrusion-check-layers | Layers between clog checks | 0 turns it off. It raised false alarms when it was tried.
             bambu.bed-diff.crop-left | Bed area: left edge | As a fraction of the camera picture, 0 to 1. Defaults suit a P1.
             bambu.bed-diff.crop-top | Bed area: top edge | As a fraction of the camera picture, 0 to 1.

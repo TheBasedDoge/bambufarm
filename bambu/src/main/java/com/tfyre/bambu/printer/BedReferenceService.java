@@ -1,37 +1,24 @@
 package com.tfyre.bambu.printer;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tfyre.bambu.BambuConfig;
 import io.quarkus.logging.Log;
-import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * EXPERIMENTAL: stores a per-printer "empty bed" reference photo so the bed-clear AI check can compare the current
- * frame against a known-empty ground truth for that specific printer - which handles per-bed texture, glue marks
- * and lighting far more reliably than judging a single image in isolation.
- * <p>
- * Reference images are JPEG files under a {@code bambu-bed-refs/} folder (keyed by a sanitized printer name); a
- * single global enable flag is persisted to {@code bambu-bed-reference.json}. When enabled AND a reference exists
- * for a printer, {@link PrintAiService} sends reference+current to the model instead of the normal single-image
- * bed-clear prompt.
+ * One photo of each printer's EMPTY bed, for the pixel check ({@link BedDiffService}) to compare with. The model never
+ * sees it. JPEG files under {@code bambu-bed-refs/}, named after the printer. {@link BedPhotoBank} keeps the photos at
+ * other heights.
  */
 @ApplicationScoped
 public class BedReferenceService {
 
-    private static final String STORE_FILENAME = "bambu-bed-reference.json";
     private static final String REF_DIR = "bambu-bed-refs";
 
-    @Inject
-    ObjectMapper mapper;
     @Inject
     BambuConfig config;
     /**
@@ -48,15 +35,9 @@ public class BedReferenceService {
     @Inject
     BedPhotoBank bank;
 
-    private final Map<String, Boolean> settings = new ConcurrentHashMap<>();
-
     private Path baseDir() {
         final Path parent = Path.of(config.maintenanceFile()).getParent();
         return parent != null ? parent : Path.of(".");
-    }
-
-    private Path settingsPath() {
-        return baseDir().resolve(STORE_FILENAME);
     }
 
     private Path refDir() {
@@ -69,40 +50,6 @@ public class BedReferenceService {
 
     private Path refFile(final String printerName) {
         return refDir().resolve(sanitize(printerName) + ".jpg");
-    }
-
-    @PostConstruct
-    void load() {
-        final Path path = settingsPath();
-        if (!Files.exists(path)) {
-            return;
-        }
-        try {
-            settings.putAll(mapper.readValue(path.toFile(), new TypeReference<Map<String, Boolean>>() {
-            }));
-            Log.infof("BedReferenceService: loaded settings from %s (enabled=%s)", path, isEnabled());
-        } catch (IOException ex) {
-            Log.errorf(ex, "BedReferenceService: cannot load %s: %s", path, ex.getMessage());
-        }
-    }
-
-    private void save() {
-        try {
-            JsonStore.write(mapper, settingsPath(), settings);
-        } catch (IOException ex) {
-            Log.errorf(ex, "BedReferenceService: cannot save %s: %s", settingsPath(), ex.getMessage());
-        }
-    }
-
-    /** Whether the experimental "compare current bed against the saved empty reference" mode is on. */
-    public boolean isEnabled() {
-        return settings.getOrDefault("enabled", Boolean.FALSE);
-    }
-
-    public void setEnabled(final boolean enabled) {
-        settings.put("enabled", enabled);
-        save();
-        Log.infof("BedReferenceService: reference-compare mode %s", enabled ? "enabled" : "disabled");
     }
 
     public boolean hasReference(final String printerName) {

@@ -406,14 +406,14 @@ public class PrintHistoryService {
         publish();
 
         // The zone every calendar-day decision in the app is made in - "prints today", History's day grouping,
-        // the daily-summary cron. A container with no TZ set runs in UTC, which silently rolls "today" over in
+        // the daily-summary cron. A container with no zone set runs in UTC, which silently rolls "today" over in
         // the evening for anyone west of Greenwich: the counter reads 0 while the printers are still warm, and
         // nothing anywhere says why. One line at startup turns that into a ten-second diagnosis.
         final java.time.ZoneId zone = java.time.ZoneId.systemDefault();
         Log.infof("PrintHistoryService: calendar days are counted in %s (local time now %s)%s", zone,
                 java.time.LocalDateTime.now(zone).withNano(0),
                 "UTC".equals(zone.getId()) || "Z".equals(zone.getId())
-                        ? " - if that isn't your zone, set TZ on the container; 'today' will be wrong otherwise" : "");
+                        ? " - if that isn't your zone, choose yours under App settings > Time zone; 'today' will be wrong otherwise" : "");
     }
 
     private synchronized void save(final boolean force) {

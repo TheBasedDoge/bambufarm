@@ -221,6 +221,73 @@ public class BedDiffService {
     }
 
     /**
+     * Whether the empty-bed photos at other heights count, see {@link BedPhotoBank}. Off keeps the photos but neither
+     * looks at them nor adds to them, so every bed is judged by the one reference: more empty beds are refused.
+     */
+    public boolean isPhotoBank() {
+        return !Boolean.FALSE.equals(settings.get("photoBank"));
+    }
+
+    public void setPhotoBank(final boolean on) {
+        settings.put("photoBank", on);
+        save();
+        Log.infof("BedDiffService: empty-bed photos at other heights %s", on ? "enabled" : "disabled");
+    }
+
+    /** At or below this against an empty-bed photo of any height, the bed counts as empty. */
+    public double getPhotoMatch() {
+        return within("photoMatch", BedPhotoBank.MATCH_MIN, BedPhotoBank.MATCH_MAX, BedPhotoBank.MATCH);
+    }
+
+    public void setPhotoMatch(final double limit) {
+        settings.put("photoMatch", limit);
+        save();
+        Log.infof("BedDiffService: a bed matches an empty photo up to %.2f", limit);
+    }
+
+    /**
+     * Whether {@link PlateWatchService} runs. {@code bambu.ollama.plate-watch} is the starting position, as with
+     * {@link #isTwoPass}. Kept here for the same reason as the post-print hold: it is set on the same page.
+     */
+    public boolean isPlateWatch() {
+        final Object v = settings.get("plateWatch");
+        return v instanceof Boolean b ? b : config.ollama().plateWatch();
+    }
+
+    public void setPlateWatch(final boolean on) {
+        settings.put("plateWatch", on);
+        save();
+        Log.infof("BedDiffService: plate watch %s", on ? "enabled" : "disabled");
+    }
+
+    /** New plastic, in pixels of a 640 x 360 picture, that plate watch takes for a print. */
+    public int getPlatePlastic() {
+        return (int) within("platePlastic", PlateWatchService.PLASTIC_MIN, PlateWatchService.PLASTIC_MAX, PlateWatchService.PLASTIC);
+    }
+
+    public void setPlatePlastic(final int pixels) {
+        settings.put("platePlastic", pixels);
+        save();
+        Log.infof("BedDiffService: plate watch looks for %d px of plastic", pixels);
+    }
+
+    /** Share of the plate, in percent, that has to be readable before plate watch calls it bare. */
+    public int getPlateReadable() {
+        return (int) within("plateReadable", PlateWatchService.READABLE_MIN, PlateWatchService.READABLE_MAX, PlateWatchService.READABLE);
+    }
+
+    public void setPlateReadable(final int percent) {
+        settings.put("plateReadable", percent);
+        save();
+        Log.infof("BedDiffService: plate watch needs %d%% of the plate readable", percent);
+    }
+
+    /** A saved number, or the default when there is none or it can't be right. */
+    private double within(final String key, final double min, final double max, final double otherwise) {
+        return settings.get(key) instanceof Number n && n.doubleValue() >= min && n.doubleValue() <= max ? n.doubleValue() : otherwise;
+    }
+
+    /**
      * Reference level for the worst-block readout. This is a <b>display and shading scale only</b> - it does not
      * gate anything. See {@link #DEFAULT_BLOCK_THRESHOLD} for the fleet data showing why it cannot.
      */
@@ -277,6 +344,10 @@ public class BedDiffService {
     public Optional<String> whyUntrustworthy(final Measurement m) {
         if (m == null || !isEnabled() || !isStrict() || m.mean() <= trustCeiling() || whyBlocked(m).isPresent()) {
             return Optional.empty();
+        }
+        if (!isPhotoBank()) {
+            return Optional.of(("mean %.2f - either there is something on the bed the AI missed, or it is parked at another "
+                    + "height than the empty-bed photo. Photos at other heights are switched off").formatted(m.mean()));
         }
         return Optional.of(("mean %.2f, and no empty-bed photo matches - either there is something on the bed the AI "
                 + "missed, or the bed is parked at a height not photographed yet. If it is empty, mark it cleared: "
@@ -895,7 +966,7 @@ public class BedDiffService {
                 "Blocks. Either a part is on the bed or the reference has drifted badly.";
             case CANNOT_TELL ->
                 "Under the limit but above %.1f, where an empty bed on a photo from its own height reads about 0.5. "
-                        .formatted(trustCeiling()) + "Auto-start waits unless one of the photos below matches.";
+                        .formatted(trustCeiling()) + (isPhotoBank() ? "Auto-start waits unless one of the photos below matches." : "Auto-start waits.");
             case PROTECTING ->
                 "Reference is good - the pixel check can tell an empty bed from an occupied one.";
         };

@@ -10,7 +10,7 @@ Three containers run the farm: `bambuweb` (the app), `nginx` (HTTPS, on port 808
 | `cert.pem`, `key.pem` | The HTTPS certificate the farm started with |
 | `data\https\` | A certificate added in the app, with its key |
 | `nginx-certificate.sh` | Starts the web server and loads an added certificate |
-| `mediamtx.yml`, `mediamtx.env`, `printers.env`, `printers.list` | The camera relay. The last two hold access codes |
+| `mediamtx.yml`, `mediamtx.env`, `printers.env`, `printers.list` | The camera relay. The last two hold access codes, and are only needed without the relay's control address |
 | `update-backups\` | Copies made before each update |
 
 ## Install
@@ -24,13 +24,16 @@ It never writes into a farm that is already there.
 
 ## X1 and H2 cameras
 
-These cameras go through the relay, which has its own list of printers:
+These cameras go through the relay. The app keeps the relay's printers up to date:
 
 1. On the printer, switch on **LAN Mode Liveview**, then restart the printer.
-2. In the app, under **Settings > Printers**, switch on **Live video through the camera relay** for it, and restart the app.
-3. In PowerShell, in the unzipped kit or the project folder, run `.\install-live.ps1 -Cameras`.
+2. In the app, under **Settings > Printers**, add it, or edit it and switch on **Live video through the camera relay**. Then restart the app.
 
-Run step 3 again when you add such a printer, change its access code, or lose its picture after a firmware update. The printer then has a new certificate, and the relay only accepts the one it knows. P1 and A1 cameras need none of this.
+Within a minute, the **Printers** page says whether its camera is connected, and if not, why. A new address or access code reaches the relay the same way. So does the new certificate a printer has after a firmware update. The relay forgets what the app told it when it restarts, and the app tells it again. P1 and A1 cameras need none of this.
+
+The app does this through the relay's control address (`bambu.mediamtx-api-url`, `-user` and `-pass`), which a farm made by the installer has. It has no control over Docker. Cameras that you set up in the relay by hand, with another source than the printer itself, are left alone.
+
+**Without the control address,** or with **Keep the camera relay up to date** switched off, the relay goes by `printers.env`. Run `.\install-live.ps1 -Cameras` in the unzipped kit or the project folder after you add such a printer, change its access code or update its firmware. The old files can stay when you switch: the app corrects what is outdated in them.
 
 Live video uses port 8189 (TCP and UDP) as well as 8081. If only live video fails, check that `MTX_WEBRTCADDITIONALHOSTS` in `mediamtx.env` lists the address you open the farm at.
 
@@ -96,7 +99,7 @@ It acts after three failed checks in a row, and not during a print unless you ad
 
 ## Time zone
 
-The installer sets `TZ` for the app in `compose.yml`. Without it, the app counts days in UTC: "done today" resets in the evening and the daily digest arrives at the wrong hour.
+Choose it under **Settings > App settings > General > Time zone**. Until you do, `TZ` in `compose.yml` counts, which the installer sets. With neither, the app counts days in UTC: "done today" resets in the evening and the daily digest arrives at the wrong hour.
 
 ## Larger uploads
 

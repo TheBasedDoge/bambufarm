@@ -1,5 +1,6 @@
 package com.tfyre.bambu.view;
 
+import com.tfyre.bambu.FarmTimeZone;
 import com.tfyre.bambu.settings.EnvSettingsService.Change;
 import com.tfyre.bambu.settings.SettingsCatalog;
 import com.tfyre.bambu.settings.SettingsCatalog.Kind;
@@ -9,12 +10,13 @@ import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.ItemLabelGenerator;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
+import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.select.Select;
-import com.vaadin.flow.component.textfield.PasswordField;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.value.ValueChangeMode;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -93,7 +95,7 @@ final class SettingField extends Div {
         result.addClickListener(e -> {
             removed = true;
             input.setValue("");
-            ((PasswordField) input).setPlaceholder("Will be removed when you save");
+            ((TextField) input).setPlaceholder("Will be removed when you save");
             changed.run();
         });
         return result;
@@ -102,15 +104,16 @@ final class SettingField extends Div {
     private AbstractField<?, String> createInput(final String now) {
         final AbstractField<?, String> result;
         if (secret) {
-            final PasswordField field = new PasswordField();
+            final TextField field = NoAutofill.secret();
             field.setPlaceholder(saved == null && !fixed ? "Not set" : "Saved, hidden");
-            field.setAutocomplete(com.vaadin.flow.component.textfield.Autocomplete.NEW_PASSWORD);
             field.setValueChangeMode(ValueChangeMode.LAZY);
             result = field;
         } else if (setting.kind() == Kind.TOGGLE || setting.kind() == Kind.CHOICE) {
             result = createSelect(now);
+        } else if (setting.kind() == Kind.TIME_ZONE) {
+            result = createZones(now);
         } else {
-            final TextField field = new TextField();
+            final TextField field = NoAutofill.protect(new TextField());
             final String fallback = setting.defaultValue() != null ? setting.defaultValue() : now;
             field.setPlaceholder(fallback == null ? setting.required() ? "Required" : "Not set" : "Default: " + fallback);
             field.setValueChangeMode(ValueChangeMode.LAZY);
@@ -119,6 +122,23 @@ final class SettingField extends Div {
         }
         result.setReadOnly(fixed);
         return result;
+    }
+
+    /** Hundreds of them, so it filters as you type. */
+    private ComboBox<String> createZones(final String now) {
+        final String value = fixed ? now : saved;
+        final List<String> items = new ArrayList<>(FarmTimeZone.choices());
+        if (value != null && !value.isBlank() && !items.contains(value.strip())) {
+            items.add(value.strip());
+        }
+        final ComboBox<String> box = new ComboBox<>();
+        box.setItems(items);
+        box.setClearButtonVisible(!fixed);
+        box.setPlaceholder(saved == null ? "Now: " + ZoneId.systemDefault() : "Not set");
+        if (value != null && !value.isBlank()) {
+            box.setValue(value.strip());
+        }
+        return box;
     }
 
     private Select<String> createSelect(final String now) {

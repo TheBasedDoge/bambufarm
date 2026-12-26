@@ -127,6 +127,45 @@ class BedPhotoBankTest {
     }
 
     @Test
+    void theMatchLimitCanBeSetAndEarlierChecksKeepTheirOwn() throws Exception {
+        assertEquals(2.5, bank.bedDiff.getPhotoMatch());
+        bank.add("P1", bed(185, false, 1), "hand");
+        byte[] lower = null;
+        for (int y = 184; y > 120 && lower == null; y--) {
+            final double mean = bank.closest("P1", bed(y, false, 2)).orElseThrow().mean();
+            lower = mean > 2.6 && mean < 4.9 ? bed(y, false, 2) : null;
+        }
+        check(lower, true, 6.36);
+        bank.bedDiff.setPhotoMatch(5);
+        check(lower, true, 6.36);
+
+        final BedPhotoBank again = open(); // survives a restart
+        assertEquals(5, again.bedDiff.getPhotoMatch());
+        assertTrue(again.trials().get(0).match());
+        assertFalse(again.trials().get(1).match());
+
+        bank.bedDiff.setPhotoMatch(80);
+        assertEquals(2.5, open().bedDiff.getPhotoMatch(), "a limit that can't be right is not used");
+    }
+
+    @Test
+    void checksFromBeforeTheLimitCouldBeSetStillCount() throws Exception {
+        Files.writeString(dir.resolve("bambu-bed-bank-trials.json"), "[{\"at\":\"2026-12-22T12:00:00Z\",\"printer\":\"P1\",\"aiClear\":true,"
+                + "\"livePixel\":6.36,\"pixelBlocked\":true,\"bank\":0.6,\"photo\":\"1797894849571-hand.jpg\",\"photos\":3}]");
+        assertTrue(open().trials().get(0).unblocked());
+    }
+
+    @Test
+    void switchedOffKeepsThePhotosAndAddsNone() throws Exception {
+        assertTrue(bank.bedDiff.isPhotoBank());
+        bank.add("P1", bed(120, false, 1), "reference");
+        bank.bedDiff.setPhotoBank(false);
+        assertFalse(bank.add("P1", bed(185, false, 3), "hand"));
+        assertEquals(1, open().photos("P1").size());
+        assertFalse(open().bedDiff.isPhotoBank());
+    }
+
+    @Test
     void aReadingThatSaysNothingDoesNotStartAPrintUnlessAsked() {
         final BedDiffService diff = bank.bedDiff;
         assertTrue(diff.whyUntrustworthy(new BedDiffService.Measurement(5.44, 9, 9)).isPresent(), "a ring adapter, 2026-12-17");

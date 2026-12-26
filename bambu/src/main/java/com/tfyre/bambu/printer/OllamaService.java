@@ -147,7 +147,7 @@ public class OllamaService {
 
             final JsonNode root = mapper.readTree(response.body());
             final String text = root.path("response").asText("").trim();
-            final Optional<Verdict> verdict = parseVerdict(text, positiveKeyword);
+            final Optional<Verdict> verdict = parseVerdict(text, positiveKeyword, config.ollama().clearConfidence());
             if (verdict.isEmpty()) {
                 // Unparseable answer. Returning empty makes every caller treat it as "no answer" - which is
                 // fail-closed at the gates - instead of silently inventing a verdict.
@@ -258,12 +258,6 @@ public class OllamaService {
     /** Values in a findings field that mean "nothing found". */
     private static final Set<String> NO_FINDINGS =
             Set.of("none", "no", "nothing", "n/a", "na", "-", "--", "none.", "none visible", "none detected");
-    /**
-     * Confidence floor for a POSITIVE verdict on the checks where positive means "safe to proceed" (bed is clear,
-     * first layer is good). Below this we treat it as not-safe: these gates protect a print, so hedging fails closed.
-     */
-    private static final int SAFE_CONFIDENCE_MIN = 90;
-
     /**
      * Phrases that describe something being ON the plate. A "the bed is clear" verdict whose own text contains one
      * of these is contradicting itself.
@@ -428,8 +422,10 @@ public class OllamaService {
      *
      * @param positiveKeyword the word meaning a positive outcome, which also tells us the direction: for
      *                        {@code failure} a positive outcome IS a problem, for the others it's the absence of one
+     * @param clearConfidence how sure the model has to be that the bed is clear; less counts as not clear, because that
+     *                        verdict can start a print
      */
-    static Optional<Verdict> parseVerdict(final String text, final String positiveKeyword) {
+    static Optional<Verdict> parseVerdict(final String text, final String positiveKeyword, final int clearConfidence) {
         if (text == null || text.isBlank()) {
             return Optional.empty();
         }
@@ -496,11 +492,11 @@ public class OllamaService {
         //  - failure detection, because suppressing an alarm over low confidence is the wrong way to be wrong;
         //  - the first-layer check, because it starts nothing. Downgrading an 85%-confident "looks fine" into an
         //    alert produces a warning on every print, which is how you train someone to ignore the one that matters.
-        if (bedGate && confidence != null && confidence < SAFE_CONFIDENCE_MIN) {
+        if (bedGate && confidence != null && confidence < clearConfidence) {
             Log.infof("OllamaService: positive verdict downgraded - confidence %d is below the %d needed to proceed",
-                    confidence, SAFE_CONFIDENCE_MIN);
+                    confidence, clearConfidence);
             return Optional.of(new Verdict(false,
-                    Optional.of("confidence %d is below the %d needed to start a print".formatted(confidence, SAFE_CONFIDENCE_MIN))));
+                    Optional.of("confidence %d is below the %d needed to start a print".formatted(confidence, clearConfidence))));
         }
         // Same gate, second reason to distrust a yes: the reply describes an object while claiming the bed is clear.
         if (bedGate) {
@@ -584,12 +580,6 @@ public class OllamaService {
         return probeBed(full, crop, prompt, context, models.model(), models.think(), config.ollama().timeout()).result();
     }
 
-    /** The first half of {@link #probeBed} by itself. */
-    public Optional<AiResult> checkBedClearFullPhoto(final byte[] full, final Optional<String> context) {
-        return analyze(full, AiPromptService.forFullPhoto(prompts.getPrompt(AiPromptService.PromptType.BED_CLEAR)),
-                AiPromptService.PromptType.BED_CLEAR.positiveKeyword(), context);
-    }
-
     /**
      * Is the bed clear - asked of the whole photo, and when that says yes, of the plate cut out of it. Both have to say
      * so; no answer to either is no answer.
@@ -609,15 +599,6 @@ public class OllamaService {
         final Probe second = probe(List.of(crop), prompt, clear, context, model, think, timeout);
         return new Probe(second.result().filter(AiResult::positive).isPresent() ? first.result() : second.result(),
                 second.raw(), first.millis() + second.millis(), second.error());
-    }
-
-    /**
-     * EXPERIMENTAL bed-clear check that compares the current frame against a saved empty-bed reference for the same
-     * printer. Sends the reference as image 1 and the current frame as image 2. positive=true means the bed IS clear.
-     */
-    public Optional<AiResult> checkBedClearWithReference(final byte[] referenceJpeg, final byte[] currentJpeg, final Optional<String> context) {
-        return analyze(List.of(referenceJpeg, currentJpeg), prompts.getBedReferencePrompt(),
-                AiPromptService.PromptType.BED_CLEAR.positiveKeyword(), context);
     }
 
     /**

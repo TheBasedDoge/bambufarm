@@ -1,5 +1,6 @@
 package com.tfyre.bambu.view;
 
+import com.tfyre.bambu.ClearConfidenceConverter;
 import com.tfyre.bambu.MainLayout;
 import com.tfyre.bambu.SystemRoles;
 import com.tfyre.bambu.security.StoredPassword;
@@ -20,6 +21,7 @@ import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
+import com.vaadin.flow.component.checkbox.Checkbox;
 import com.vaadin.flow.component.details.Details;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.Div;
@@ -29,7 +31,6 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
-import com.vaadin.flow.component.textfield.Autocomplete;
 import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.value.ValueChangeMode;
@@ -106,11 +107,12 @@ public class AppSettingsView extends VerticalLayout implements NotificationHelpe
     private final Map<Details, SettingGroup> groups = new LinkedHashMap<>();
     /** Titles of the folds the user has open. Only their own clicks change it, so nothing else closes a fold on them. */
     private final Set<String> open = new LinkedHashSet<>();
+    private final Div lowConfidence = new Div();
     private final Div groupList = new Div();
     private final Div users = new Div();
     private final Div presets = new Div();
     private final Div versions = new Div();
-    private final TextField search = new TextField();
+    private final TextField search = NoAutofill.protect(new TextField());
     private final Div saveBar = new Div();
     private final Span saveText = new Span();
 
@@ -129,7 +131,6 @@ public class AppSettingsView extends VerticalLayout implements NotificationHelpe
         search.setPrefixComponent(new Icon(VaadinIcon.SEARCH));
         search.setClearButtonVisible(true);
         search.setValueChangeMode(ValueChangeMode.LAZY);
-        search.setAutocomplete(Autocomplete.OFF);
         search.addClassName("settings-search");
         if (search.getValue().isEmpty()) {
             search.addValueChangeListener(e -> filter());
@@ -142,7 +143,7 @@ public class AppSettingsView extends VerticalLayout implements NotificationHelpe
         saveBar.addClassName("settings-save-bar");
         saveBar.add(saveText, new Button("Discard", e -> load()), save);
 
-        add(PageTabs.SETTINGS.create(), new H3("App settings"), intro, restart, search, groupList, saveBar);
+        add(PageTabs.SETTINGS.create(), new H3("App settings"), intro, restart, lowConfidence, search, groupList, saveBar);
         load();
         getElement().executeJs("return sessionStorage.getItem($0) || ''", OPEN_KEY).then(String.class, titles -> {
             titles.lines().forEach(open::add);
@@ -250,9 +251,31 @@ public class AppSettingsView extends VerticalLayout implements NotificationHelpe
     }
 
     private void saveFields() {
-        if (save(changes())) {
-            load();
+        final Optional<String> confidence = changes().stream().filter(c -> c.key().equals(SettingsCatalog.CLEAR_CONFIDENCE))
+                .flatMap(c -> Optional.ofNullable(c.value()).stream()).findFirst();
+        confirmLowConfidence(confidence, () -> {
+            if (save(changes())) {
+                load();
+            }
+        });
+    }
+
+    /** Runs the action, but asks first when it would let a print start on a bed the AI is less than 90% sure about. */
+    private void confirmLowConfidence(final Optional<String> value, final Runnable action) {
+        if (value.filter(ClearConfidenceWarning::isLow).isEmpty()) {
+            action.run();
+            return;
         }
+        final Checkbox understood = new Checkbox("I understand that a print can start on top of a part");
+        dialog("Lower the bed check to %s%%?".formatted(value.get()), "Save anyway", () -> {
+            if (!understood.getValue()) {
+                showError("Tick the box to save this, or press Cancel.");
+                return false;
+            }
+            action.run();
+            return true;
+        }, new ClearConfidenceWarning("Below %d%%, a print could start on top of a part that is still on the bed. That can ruin both prints and damage the printer."
+                .formatted(ClearConfidenceConverter.SAFE)), understood);
     }
 
     /** Saves and reads the file again. Input waiting elsewhere on the page stays as it is. */
@@ -275,6 +298,8 @@ public class AppSettingsView extends VerticalLayout implements NotificationHelpe
     }
 
     private void refreshLists() {
+        lowConfidence.removeAll();
+        ClearConfidenceWarning.of(snapshot.file().get(SettingsCatalog.CLEAR_CONFIDENCE)).ifPresent(lowConfidence::add);
         showUsers();
         showPresets();
         showVersions();
@@ -348,12 +373,9 @@ public class AppSettingsView extends VerticalLayout implements NotificationHelpe
     }
 
     private void editUser(final String id) {
-        final TextField name = new TextField("User name");
+        final TextField name = NoAutofill.protect(new TextField("User name"));
         name.setWidthFull();
         final Div body = new Div();
-        // Also when it can't be changed: a password manager puts the name into the nearest text field before the
-        // password, which would otherwise be the page's search or one of its settings
-        name.setAutocomplete(Autocomplete.USERNAME);
         if (id != null) {
             name.setValue(bare(id));
             name.setReadOnly(true);
@@ -459,7 +481,7 @@ public class AppSettingsView extends VerticalLayout implements NotificationHelpe
     }
 
     private static void addPreset(final Div rows, final List<Preset> list, final String name, final Integer bed, final Integer nozzle) {
-        final Preset preset = new Preset(new TextField("Name"), new IntegerField("Bed °C"), new IntegerField("Nozzle °C"));
+        final Preset preset = new Preset(NoAutofill.protect(new TextField("Name")), new IntegerField("Bed °C"), new IntegerField("Nozzle °C"));
         preset.name().setValue(name == null ? "" : name);
         preset.bed().setValue(bed);
         preset.bed().setMin(0);
@@ -480,10 +502,10 @@ public class AppSettingsView extends VerticalLayout implements NotificationHelpe
     // ---- Anything else ----
 
     private void addOtherDialog() {
-        final TextField key = new TextField("Setting");
+        final TextField key = NoAutofill.protect(new TextField("Setting"));
         key.setPlaceholder("quarkus.log.level");
         key.setWidthFull();
-        final TextField value = new TextField("Value");
+        final TextField value = NoAutofill.protect(new TextField("Value"));
         value.setWidthFull();
         dialog("Add another setting", "Save", () -> {
             final String k = key.getValue().strip();
@@ -491,7 +513,7 @@ public class AppSettingsView extends VerticalLayout implements NotificationHelpe
                 showError("Enter the setting's full name, and a value.");
                 return false;
             }
-            if (snapshot.file().get(k).isPresent() || SettingsCatalog.find(k).isPresent()) {
+            if (snapshot.file().get(k).isPresent() || known(k)) {
                 showError("That setting is already on this page or the Printers page.");
                 return false;
             }
@@ -523,9 +545,19 @@ public class AppSettingsView extends VerticalLayout implements NotificationHelpe
             versions.add(new Span("Each save keeps a copy of the file it replaced. There are none yet."));
         }
         backups.forEach(b -> versions.add(row("Replaced " + WHEN.format(b.time()), "", small("Go back to this", () -> dialog(
-                "Go back to this version?", "Go back", () -> restore(b),
+                "Go back to this version?", "Go back", () -> askRestore(b),
                 new Paragraph("Every setting, printer and user goes back to how it was before " + WHEN.format(b.time())
                         + ". The current file is kept as another version."))))));
+    }
+
+    private boolean askRestore(final Backup backup) {
+        try {
+            confirmLowConfidence(settings.valueIn(backup, SettingsCatalog.CLEAR_CONFIDENCE), () -> restore(backup));
+            return true;
+        } catch (IOException ex) {
+            showError("That version can't be read: " + ex.getMessage());
+            return false;
+        }
     }
 
     private boolean restore(final Backup backup) {

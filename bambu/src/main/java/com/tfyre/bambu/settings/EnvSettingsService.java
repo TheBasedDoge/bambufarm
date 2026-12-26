@@ -4,6 +4,7 @@ import com.cronutils.model.CronType;
 import com.cronutils.model.definition.CronDefinitionBuilder;
 import com.cronutils.parser.CronParser;
 import com.tfyre.bambu.BambuConfig;
+import com.tfyre.bambu.FarmTimeZone;
 import com.tfyre.bambu.SystemRoles;
 import com.tfyre.bambu.mcp.Redactor;
 import io.quarkus.logging.Log;
@@ -194,6 +195,11 @@ public class EnvSettingsService {
         Log.infof("Settings: %s went back to %s", by, backup.path().getFileName());
     }
 
+    /** One option as it is in an earlier version of the file. */
+    public Optional<String> valueIn(final Backup backup, final String key) throws IOException {
+        return EnvFile.parse(Files.readString(backup.path(), StandardCharsets.UTF_8)).get(key);
+    }
+
     private void checkUnchanged(final Snapshot seen) throws IOException, SettingsException {
         if (!read().text().equals(seen.text())) {
             throw new SettingsException("The settings file was changed somewhere else since you opened this page. "
@@ -286,7 +292,7 @@ public class EnvSettingsService {
         });
         checkValues(candidate, result);
         try {
-            checkEntries(builder(env).withMapping(BambuConfig.class).build().getConfigMapping(BambuConfig.class),
+            checkEntries(load(env),
                     EnvFile.parse(Files.readString(env, StandardCharsets.UTF_8)), result);
         } catch (IOException ex) {
             result.add("The settings can't be read: " + ex.getMessage() + ".");
@@ -299,6 +305,11 @@ public class EnvSettingsService {
             refused.stream().filter(r -> result.isEmpty() || r.endsWith(REQUIRED)).forEach(result::add);
         }
         return result;
+    }
+
+    /** What the app would run with. */
+    static BambuConfig load(final Path env) {
+        return builder(env).withMapping(BambuConfig.class).build().getConfigMapping(BambuConfig.class);
     }
 
     private static SmallRyeConfigBuilder builder(final Path env) {
@@ -365,6 +376,9 @@ public class EnvSettingsService {
             case WHOLE_NUMBER -> {
                 final Optional<BigDecimal> number = number(value);
                 final boolean port = key.endsWith("port");
+                if (key.equals(SettingsCatalog.CLEAR_CONFIDENCE) && (number.isEmpty() || !value.strip().matches("[0-9]{1,2}|100"))) {
+                    return Optional.of("must be a whole number from 0 to 100.");
+                }
                 if (number.isEmpty() || number.get().stripTrailingZeros().scale() > 0 || number.get().signum() < 0
                         || port && (number.get().signum() == 0 || number.get().compareTo(BigDecimal.valueOf(65535)) > 0)) {
                     return Optional.of(port ? "must be a port number from 1 to 65535." : "must be a whole number, 0 or more.");
@@ -377,6 +391,11 @@ public class EnvSettingsService {
                 }
                 if (key.startsWith("bambu.bed-diff.") && number.get().compareTo(BigDecimal.ONE) > 0) {
                     return Optional.of("must be between 0 and 1.");
+                }
+            }
+            case TIME_ZONE -> {
+                if (FarmTimeZone.parse(value).isEmpty()) {
+                    return Optional.of("must be a time zone such as America/New_York.");
                 }
             }
             case DURATION -> {

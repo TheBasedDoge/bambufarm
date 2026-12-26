@@ -32,10 +32,12 @@ Thinking models such as gemma4 need **Let the model think** set to off. You can 
 | First layer | Up to layer 3 | Alert |
 | Part on the plate | From layer 40, every 15 minutes | Alert, never pauses |
 | Empty plate | After a print finishes | Records the job as Empty and holds the printer |
-| Plate watch (P1 only) | The first minutes | Measures new plastic without a model. Alert only |
+| Plate watch (P1 only) | The first minutes | Measures new plastic without a model, so it also runs with AI checks off or without Ollama. Alert only |
 | Clog check | Off by default | Experimental, gave false alarms. Alert only |
 
 **The pixel check** compares the bed with saved photos of it empty, without a model. If the difference is over the limit, the bed counts as occupied, whatever the model says. The bed stops at a different height after each print, so the app keeps up to 24 empty-bed photos per printer and adds one when you press **Bed cleared** and the model agrees. A match with any of them overrules a single bad comparison.
+
+The switches for the pixel check, the photos at other heights and plate watch are on **AI checks > Safety**, and their finer limits are under **Advanced** there. Keep **Photo match limit** at 2.5 or lower: above that, a print could start on top of a part.
 
 The **AI checks** page has every result with its picture, the prompts, and the limits.
 
@@ -45,7 +47,10 @@ A held printer gets no new jobs until you press **Release hold**. **Bed cleared*
 
 - when you press **Hold**, with a reason;
 - after a hardware fault that would fail the same way again, such as bed levelling, homing or a sensor;
-- when a print finished with an empty plate.
+- when a print finished with an empty plate;
+- when it keeps jamming, if you switch on **Jam Rest**.
+
+**Jam Rest**, on the Automation page, holds a printer after a number of jams within a number of days. You set both, and it starts at 3 jams in 3 days. It counts jams in the extruder or nozzle, not a spool that feeds badly or runs out, and trouble within 30 minutes counts once. The print on the printer can still be finished. The alert says why, and its **Release hold** button opens a page that puts the printer back to work. After that the count starts again. It's off until you switch it on.
 
 ## Retries
 

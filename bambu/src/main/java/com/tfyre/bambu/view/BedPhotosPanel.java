@@ -186,7 +186,8 @@ class BedPhotosPanel extends Div implements NotificationHelper {
             final Div heightHead = new Div(new Span("Empty bed at other heights"), heightNote);
             heightHead.addClassName("bed-card-row");
             heightHead.getElement().setAttribute("title", "The bed parks at a different height after each print, so one photo stops "
-                    + "matching. These are kept when you press Bed cleared and the AI agrees. They don't start or stop anything yet.");
+                    + "matching. These are kept when you press Bed cleared and the AI agrees. A bed that matches one counts as empty "
+                    + "if the AI says so too. The switch and the limit are on the Safety tab.");
             add(head, editor, regionRow, result, buttons, pictures, heightHead, heights);
             refresh();
             drawHeights();
@@ -295,8 +296,8 @@ class BedPhotosPanel extends Div implements NotificationHelper {
         private void drawHeights() {
             heights.removeAll();
             final List<BedPhotoBank.Photo> photos = bank.photos(name);
-            heightNote.setText("%d photo%s · %s".formatted(photos.size(), photos.size() == 1 ? "" : "s",
-                    changed(bank.trials().stream().filter(t -> t.printer().equals(name)).toList())));
+            heightNote.setText("%s%d photo%s · %s".formatted(diff.isPhotoBank() ? "" : "switched off · ", photos.size(),
+                    photos.size() == 1 ? "" : "s", changed(bank.trials().stream().filter(t -> t.printer().equals(name)).toList())));
             heights.setVisible(!photos.isEmpty());
             for (final BedPhotoBank.Photo p : photos) {
                 final Image img = image(name + "-" + p.id(), "Empty bed, " + WHEN.format(p.at()),

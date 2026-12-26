@@ -29,7 +29,7 @@ import java.util.stream.Stream;
  * <p>
  * Replayed over a week of this farm's bed frames (2026-12-22, {@code ai-eval/bench} plus the check history): no
  * occupied bed came closer than 3.3 to any empty photo, and empty beds whose height had been photographed read
- * 0.2-2.7. Hence {@link #MATCH}. A bed at a height with no photo yet reads 3-7 and says nothing - so the rule
+ * 0.2-2.7. Hence {@link #MATCH}, which the AI checks page can change. A bed at a height with no photo yet reads 3-7 and says nothing - so the rule
  * is: <i>a match overrides a pixel block; no match changes nothing</i>. The AI has to say clear either way. Log only
  * until 2026-12-23: by then 62 refusals of P1P's empty bed had all matched at 0.6, and a box on P1S that the AI called
  * clear 29 times had never come closer than 7.1.
@@ -40,10 +40,13 @@ import java.util.stream.Stream;
 @ApplicationScoped
 public class BedPhotoBank {
 
-    /** At or below this against any photo, the bed is empty. */
-    static final double MATCH = 2.5;
+    /** At or below this against any photo, the bed is empty - unless set otherwise, {@link BedDiffService#getPhotoMatch}. */
+    public static final double MATCH = 2.5;
     /** A new photo this close to one already kept shows the same height - not kept twice. */
     static final double DUPLICATE = 1.0;
+    /** Any stricter, and a bed could be too close to a kept photo to get its own and too far from it to match. */
+    public static final double MATCH_MIN = DUPLICATE;
+    public static final double MATCH_MAX = 5.0;
     /** Photos kept per printer; past it the one that matched longest ago goes. */
     static final int MAX_PER_PRINTER = 24;
     private static final int KEEP_TRIALS = 500;
@@ -54,12 +57,8 @@ public class BedPhotoBank {
     public record Photo(String id, Instant at, String source) {
     }
 
-    /** The closest photo to a frame. */
-    public record Reading(double mean, String photo, int photos) {
-
-        public boolean match() {
-            return mean <= MATCH;
-        }
+    /** The closest photo to a frame, and whether that is close enough. */
+    public record Reading(double mean, String photo, int photos, boolean match) {
     }
 
     /**
@@ -67,12 +66,13 @@ public class BedPhotoBank {
      *
      * @param aiClear      what the AI said by itself; null when it didn't answer
      * @param pixelBlocked whether the one-photo pixel check refused the bed
+     * @param matched      whether {@code bank} was within the limit of that day; null before 2026-12-26, when it was fixed
      */
     public record Trial(Instant at, String printer, Boolean aiClear, Double livePixel, boolean pixelBlocked, double bank,
-            String photo, int photos) {
+            String photo, int photos, Boolean matched) {
 
         public boolean match() {
-            return bank <= MATCH;
+            return matched == null ? bank <= MATCH : matched;
         }
 
         /** The AI said clear, the one-photo check refused, and an empty photo matches: a false block avoided. */
@@ -136,12 +136,12 @@ public class BedPhotoBank {
     }
 
     /**
-     * Keeps a photo of an empty bed, unless one at this height is kept already.
+     * Keeps a photo of an empty bed, unless one at this height is kept already or the photos are switched off.
      *
      * @return true when it was added
      */
     public synchronized boolean add(final String printer, final byte[] jpeg, final String source) {
-        return add(printer, jpeg, source, Instant.now());
+        return bedDiff.isPhotoBank() && add(printer, jpeg, source, Instant.now());
     }
 
     synchronized boolean add(final String printer, final byte[] jpeg, final String source, final Instant at) {
@@ -224,7 +224,11 @@ public class BedPhotoBank {
                     id = p.id();
                 }
             }
-            return id == null ? Optional.empty() : Optional.of(new Reading(Math.round(best * 100) / 100.0, id, photos.size()));
+            if (id == null) {
+                return Optional.empty();
+            }
+            final double mean = Math.round(best * 100) / 100.0;
+            return Optional.of(new Reading(mean, id, photos.size(), mean <= bedDiff.getPhotoMatch()));
         } catch (IOException | RuntimeException ex) {
             Log.warnf("BedPhotoBank: %s: could not compare (%s)", printer, ex.getMessage());
             return Optional.empty();
@@ -259,7 +263,8 @@ public class BedPhotoBank {
             if (r.match()) {
                 touch(printer, r.photo());
             }
-            final Trial t = new Trial(Instant.now(), printer, aiClear, livePixel, pixelBlocked, r.mean(), r.photo(), r.photos());
+            final Trial t = new Trial(Instant.now(), printer, aiClear, livePixel, pixelBlocked, r.mean(), r.photo(), r.photos(),
+                    r.match());
             Log.infof("BedPhotoBank: %s: closest of %d empty photos %.2f (%s)%s", printer, t.photos(), t.bank(),
                     r.match() ? "a match" : "no match - this height isn't photographed, or the bed isn't empty",
                     t.unblocked() ? " - counted as clear; the one-photo check would have refused it"
